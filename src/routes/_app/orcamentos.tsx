@@ -35,6 +35,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { OrcamentoAnaliticoView } from "@/components/orcamentos/orcamento-analitico-view";
+import { configuracaoPropostaComercialPadrao } from "@/lib/proposta-orcamento.functions";
 
 export const Route = createFileRoute("/_app/orcamentos")({
   component: OrcamentosPage,
@@ -1167,15 +1168,41 @@ function OrcamentosPage() {
                 somenteLeitura={!podeEditar}
                 onItensAlterados={() => qc.invalidateQueries({ queryKey: ["orcamento-itens", orcamento?.id] })}
                 onGerarProposta={async () => {
-                  const obra = obras?.find((item) => item.id === selectedObraId)
-                  navigate({
-                    to: "/comercial/propostas",
-                    search: {
-                      busca: obra?.nome,
-                      clienteId: obra?.cliente_id,
-                      propostaId: undefined,
-                    },
-                  })
+                  if (!orcamento?.id) return
+                  try {
+                    const chave = crypto.randomUUID()
+                    const { data: revisaoRows, error: errRevisao } = await supabase
+                      .rpc('publicar_revisao_orcamento', {
+                        p_orcamento_id: orcamento.id,
+                        p_chave_idempotencia: chave,
+                      })
+                    if (errRevisao) throw errRevisao
+                    const revisao = Array.isArray(revisaoRows) ? revisaoRows[0] : revisaoRows
+                    if (!revisao?.id) throw new Error('Revisão não criada')
+                    const obra = obras?.find((item) => item.id === selectedObraId)
+                    const configuracaoInicial = {
+                      ...configuracaoPropostaComercialPadrao,
+                      tituloProposta: `Proposta Comercial - ${obra?.nome ?? 'Obra'}`,
+                    }
+                    const { data: propostaId, error: errProposta } = await supabase.rpc('criar_proposta_de_revisao', {
+                      p_orcamento_revisao_id: revisao.id,
+                      p_configuracao: configuracaoInicial,
+                      p_fotografia: {},
+                      p_duplicar: false,
+                    })
+                    if (errProposta) throw errProposta
+                    toast.success('Rascunho comercial gerado com sucesso!')
+                    navigate({
+                      to: "/comercial/propostas",
+                      search: {
+                        busca: undefined,
+                        clienteId: obra?.cliente_id,
+                        propostaId: propostaId,
+                      },
+                    })
+                  } catch (err) {
+                    toast.error(`Erro ao gerar proposta: ${(err as Error).message}`)
+                  }
                 }}
               />
             ) : (
