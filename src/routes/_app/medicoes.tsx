@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFieldArray, useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Database, FileOutput, Plus, Pencil, Trash2, Ruler, X, Boxes } from "lucide-react";
+import { ChevronDown, ChevronRight, Database, FileOutput, Loader2, Plus, Pencil, ScrollText, Trash2, Ruler, X, Boxes } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client.custom";
 import { useAuth } from "@/hooks/use-auth";
@@ -65,19 +65,35 @@ interface MedicaoItemRow {
   codigo_referencia: string | null;
   referencia_uf: string | null;
   referencia_mes: string | null;
-  proposta_item_id: string | null; etapa_codigo: string | null; etapa_nome: string | null;
+  proposta_item_id: string | null;
+  orcamento_atividade_id: string | null;
+  etapa_codigo: string | null; etapa_nome: string | null;
   item_codigo: string | null; item_nome: string | null; subitem_codigo: string | null;
   percentual_executado: number;
 }
 interface ObraOpt { id: string; numero: string; nome: string }
 interface ContratoOpt { id: string; numero: string; titulo: string }
 interface EscopoItem {
-  proposta_item_id: string;
+  proposta_item_id: string | null;
+  orcamento_atividade_id?: string | null;
   etapa_codigo: string | null; etapa_nome: string | null;
   item_codigo: string | null; item_nome: string | null;
   subitem_codigo: string | null; descricao: string; unidade: string | null;
   quantidade: number; valor_unitario: number;
   percentual_executado: number; percentual_saldo: number;
+}
+interface EscopoAnaliticoItem {
+  orcamento_atividade_id: string;
+  etapa_id: string;
+  etapa_codigo: string | null;
+  etapa_nome: string | null;
+  atividade_codigo: string | null;
+  descricao: string;
+  unidade: string | null;
+  quantidade: number;
+  valor_unitario: number;
+  percentual_executado: number;
+  percentual_saldo: number;
 }
 
 const fmtBRL = (v: number | null | undefined) =>
@@ -87,7 +103,7 @@ const EMPTY: MedicaoFormValues = {
   obra_id: "", contrato_id: null,
   periodo_inicio: "", periodo_fim: "",
   percentual_total: 0, status: "rascunho", observacoes: "",
-  itens: [{ descricao: "", unidade: "", qtd_contratada: 0, qtd_executada: 0, valor_unitario: 0, percentual_executado: 0 }],
+  itens: [{ descricao: "", unidade: "", qtd_contratada: 0, qtd_executada: 0, valor_unitario: 0, percentual_nesta_medicao: 0, percentual_executado: 0 }],
 };
 
 function MedicoesPage() {
@@ -310,6 +326,7 @@ function MedicaoFormDialog({
   });
   const { fields, append, remove, replace } = useFieldArray({ control: form.control, name: "itens" });
   const [referenciaOpen, setReferenciaOpen] = useState(false);
+  const [orcamentoPickerOpen, setOrcamentoPickerOpen] = useState(false);
   const [valorContratadoTotal, setValorContratadoTotal] = useState(0);
   const [carregandoEscopo, setCarregandoEscopo] = useState(false);
   const [escopoConcluido, setEscopoConcluido] = useState(false);
@@ -321,10 +338,40 @@ function MedicaoFormDialog({
     return (data ?? []) as EscopoItem[];
   };
 
+  const buscarEscopoAnalitico = async (obraId: string) => {
+    const { data, error } = await (supabase as any).rpc("escopo_obra_analitico", { p_obra_id: obraId });
+    if (error) throw error;
+    return (data ?? []) as EscopoAnaliticoItem[];
+  };
+
   const carregarEscopoNovaObra = async (obraId: string) => {
     setCarregandoEscopo(true);
     try {
-      const escopo = await buscarEscopo(obraId);
+      let escopo: EscopoItem[] = await buscarEscopo(obraId);
+      let isAnalitico = false;
+
+      if (escopo.length === 0) {
+        const analitico = await buscarEscopoAnalitico(obraId).catch(() => [] as EscopoAnaliticoItem[]);
+        if (analitico.length > 0) {
+          isAnalitico = true;
+          escopo = analitico.map((a) => ({
+            proposta_item_id: null,
+            orcamento_atividade_id: a.orcamento_atividade_id,
+            etapa_codigo: a.etapa_codigo,
+            etapa_nome: a.etapa_nome,
+            item_codigo: a.atividade_codigo,
+            item_nome: null,
+            subitem_codigo: null,
+            descricao: a.descricao,
+            unidade: a.unidade,
+            quantidade: a.quantidade,
+            valor_unitario: a.valor_unitario,
+            percentual_executado: a.percentual_executado,
+            percentual_saldo: a.percentual_saldo,
+          }));
+        }
+      }
+
       setValorContratadoTotal(escopo.reduce(
         (total, item) => total + Number(item.quantidade ?? 0) * Number(item.valor_unitario ?? 0), 0,
       ));
@@ -338,21 +385,25 @@ function MedicaoFormDialog({
             qtd_contratada: Number(item.quantidade),
             qtd_executada: 0,
             valor_unitario: Number(item.valor_unitario),
-            proposta_item_id: item.proposta_item_id,
+            proposta_item_id: item.proposta_item_id ?? null,
+            orcamento_atividade_id: item.orcamento_atividade_id ?? null,
             etapa_codigo: item.etapa_codigo,
             etapa_nome: item.etapa_nome,
             item_codigo: item.item_codigo,
             item_nome: item.item_nome,
             subitem_codigo: item.subitem_codigo,
             percentual_anterior_item: anterior,
+            percentual_nesta_medicao: 0,
             percentual_executado: anterior,
           };
         });
       const concluido = escopo.length > 0 && pendentes.length === 0;
       setEscopoConcluido(concluido);
       replace(concluido ? [] : (pendentes.length ? pendentes : EMPTY.itens));
-      if (escopo.length > 0 && pendentes.length === 0) {
+      if (concluido) {
         toast.info("Todos os itens desta obra já foram executados em 100%.");
+      } else if (isAnalitico && pendentes.length > 0) {
+        toast.info("Itens carregados do orçamento analítico. Use \"Do Orçamento\" para selecionar manualmente.");
       }
     } catch (e) {
       toast.error(`Não foi possível carregar os itens da obra: ${(e as Error).message}`);
@@ -407,12 +458,14 @@ function MedicaoFormDialog({
           referencia_uf: null,
           referencia_mes: null,
           proposta_item_id: null,
+          orcamento_atividade_id: null,
           etapa_codigo: "BIM-3D",
           etapa_nome: "Projeto 3D",
           item_codigo: it.codigo,
           item_nome: it.tipoItem || "Serviço",
           subitem_codigo: null,
           percentual_anterior_item: 0,
+          percentual_nesta_medicao: 0,
           percentual_executado: 100,
         };
       });
@@ -435,6 +488,7 @@ function MedicaoFormDialog({
       unidade: referencia.unidade,
       qtd_contratada: 1,
       qtd_executada: 0,
+      percentual_nesta_medicao: 0,
       percentual_executado: 0,
       valor_unitario: referencia.valorUnitario,
       referencia_id: referencia.id,
@@ -447,16 +501,36 @@ function MedicaoFormDialog({
     if (fields.length === 1 && !form.getValues("itens.0.descricao")) replace([novoItem]);
     else append(novoItem);
   };
+
+  const adicionarDoOrcamento = (novos: Array<Record<string, any>>) => {
+    if (fields.length === 1 && !form.getValues("itens.0.descricao")) {
+      replace(novos as any);
+    } else {
+      novos.forEach((ni) => append(ni as any));
+    }
+  };
+
+  const idsAtividadesNaForm = useMemo(
+    () => new Set((itensWatch ?? []).map((it) => it?.orcamento_atividade_id).filter(Boolean) as string[]),
+    [itensWatch],
+  );
+
   const totalCalc = useMemo(
     () => (itensWatch ?? []).reduce(
       (s, it) => {
         const contratado = Number(it?.qtd_contratada) || 0;
-        const percentualAtual = Number(it?.percentual_executado) || 0;
-        const percentualAnterior = Number(it?.percentual_anterior_item) || 0;
-        const percentualMedicao = Math.max(0, percentualAtual - percentualAnterior);
-        const executado = percentualMedicao > 0
-          ? contratado * percentualMedicao / 100
-          : Number(it?.qtd_executada) || 0;
+        const temVinculo = !!(it?.proposta_item_id || it?.orcamento_atividade_id);
+        let executado: number;
+        if (temVinculo) {
+          executado = contratado * (Number(it?.percentual_nesta_medicao) || 0) / 100;
+        } else {
+          const percentualAtual = Number(it?.percentual_executado) || 0;
+          const percentualAnterior = Number(it?.percentual_anterior_item) || 0;
+          const percentualMedicao = Math.max(0, percentualAtual - percentualAnterior);
+          executado = percentualMedicao > 0
+            ? contratado * percentualMedicao / 100
+            : Number(it?.qtd_executada) || 0;
+        }
         return s + executado * (Number(it?.valor_unitario) || 0);
       },
       0,
@@ -480,38 +554,60 @@ function MedicaoFormDialog({
     if (target) {
       (async () => {
         try {
-          const [{ data, error }, escopo] = await Promise.all([
+          const [{ data, error }, escopoProposta, escopoAnalitico] = await Promise.all([
             supabase.from("medicoes_itens").select("*").eq("medicao_id", target.id).order("created_at"),
-            buscarEscopo(target.obra_id),
+            buscarEscopo(target.obra_id).catch(() => [] as EscopoItem[]),
+            buscarEscopoAnalitico(target.obra_id).catch(() => [] as EscopoAnaliticoItem[]),
           ]);
           if (error) throw error;
-          const escopoMap = new Map(escopo.map((item) => [item.proposta_item_id, item]));
-          setValorContratadoTotal(escopo.reduce(
+          const escopoMap = new Map(
+            escopoProposta
+              .filter((item) => item.proposta_item_id)
+              .map((item) => [item.proposta_item_id!, item]),
+          );
+          const escopoAnaliticoMap = new Map(
+            escopoAnalitico.map((item) => [item.orcamento_atividade_id, item]),
+          );
+          setValorContratadoTotal(escopoProposta.reduce(
             (total, item) => total + Number(item.quantidade ?? 0) * Number(item.valor_unitario ?? 0), 0,
           ));
           setEscopoConcluido(false);
-          const itens = ((data ?? []) as MedicaoItemRow[]).map((i) => ({
-          descricao: i.descricao, unidade: i.unidade ?? "",
-          qtd_contratada: Number(i.qtd_contratada),
-          qtd_executada: Number(i.qtd_executada),
-          valor_unitario: Number(i.valor_unitario),
-          referencia_id: i.referencia_id,
-          fonte_referencia: i.fonte_referencia,
-          tipo_referencia: i.tipo_referencia,
-          codigo_referencia: i.codigo_referencia,
-          referencia_uf: i.referencia_uf,
-          referencia_mes: i.referencia_mes,
-          proposta_item_id: i.proposta_item_id,
-          etapa_codigo: i.etapa_codigo, etapa_nome: i.etapa_nome,
-          item_codigo: i.item_codigo, item_nome: i.item_nome,
-          subitem_codigo: i.subitem_codigo,
-          percentual_anterior_item: i.proposta_item_id
-            ? Math.max(0, Number(escopoMap.get(i.proposta_item_id)?.percentual_executado ?? 0) - Number(i.percentual_executado ?? 0))
-            : 0,
-          percentual_executado: i.proposta_item_id
-            ? Number(escopoMap.get(i.proposta_item_id)?.percentual_executado ?? i.percentual_executado ?? 0)
-            : Number(i.percentual_executado ?? 0),
-          }));
+          const itens = ((data ?? []) as MedicaoItemRow[]).map((i) => {
+            // Para itens de proposta: percentual_executado acumulado vem do escopo
+            const pctAcumProposta = i.proposta_item_id
+              ? Number(escopoMap.get(i.proposta_item_id)?.percentual_executado ?? i.percentual_executado ?? 0)
+              : null;
+            // Para itens analíticos: percentual_executado acumulado vem do escopo analítico
+            const pctAcumAnalitico = i.orcamento_atividade_id
+              ? Number(escopoAnaliticoMap.get(i.orcamento_atividade_id)?.percentual_executado ?? i.percentual_executado ?? 0)
+              : null;
+            const pctAcum = pctAcumProposta ?? pctAcumAnalitico ?? Number(i.percentual_executado ?? 0);
+            // O valor guardado em DB é o incremento desta medição
+            const pctNesta = (i.proposta_item_id || i.orcamento_atividade_id)
+              ? Number(i.percentual_executado ?? 0)
+              : 0;
+            const pctAnterior = Math.max(0, pctAcum - pctNesta);
+            return {
+              descricao: i.descricao, unidade: i.unidade ?? "",
+              qtd_contratada: Number(i.qtd_contratada),
+              qtd_executada: Number(i.qtd_executada),
+              valor_unitario: Number(i.valor_unitario),
+              referencia_id: i.referencia_id,
+              fonte_referencia: i.fonte_referencia,
+              tipo_referencia: i.tipo_referencia,
+              codigo_referencia: i.codigo_referencia,
+              referencia_uf: i.referencia_uf,
+              referencia_mes: i.referencia_mes,
+              proposta_item_id: i.proposta_item_id,
+              orcamento_atividade_id: i.orcamento_atividade_id,
+              etapa_codigo: i.etapa_codigo, etapa_nome: i.etapa_nome,
+              item_codigo: i.item_codigo, item_nome: i.item_nome,
+              subitem_codigo: i.subitem_codigo,
+              percentual_anterior_item: pctAnterior,
+              percentual_nesta_medicao: pctNesta,
+              percentual_executado: pctAcum,
+            };
+          });
           form.reset({
             obra_id: target.obra_id,
             contrato_id: target.contrato_id,
@@ -539,9 +635,11 @@ function MedicaoFormDialog({
       return;
     }
     try {
-      const houveAvanco = values.itens.some((item) => item.proposta_item_id
-        ? Number(item.percentual_executado || 0) > Number(item.percentual_anterior_item || 0)
-        : Number(item.qtd_executada || 0) > 0);
+      const houveAvanco = values.itens.some((item) =>
+        (item.proposta_item_id || item.orcamento_atividade_id)
+          ? Number(item.percentual_executado || 0) > Number(item.percentual_anterior_item || 0)
+          : Number(item.qtd_executada || 0) > 0,
+      );
       if (!houveAvanco) {
         throw new Error("Informe o avanço de pelo menos um item nesta medição.");
       }
@@ -593,6 +691,7 @@ function MedicaoFormDialog({
           referencia_uf: i.referencia_uf || null,
           referencia_mes: i.referencia_mes || null,
           proposta_item_id: i.proposta_item_id || null,
+          orcamento_atividade_id: i.orcamento_atividade_id || null,
           etapa_codigo: i.etapa_codigo || null, etapa_nome: i.etapa_nome || null,
           item_codigo: i.item_codigo || null, item_nome: i.item_nome || null,
           subitem_codigo: i.subitem_codigo || null,
@@ -624,6 +723,7 @@ function MedicaoFormDialog({
   };
 
   const submitting = form.formState.isSubmitting;
+  const obraIdAtual = form.watch("obra_id");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -697,6 +797,12 @@ function MedicaoFormDialog({
               <div className="flex items-center justify-between mb-2">
                 <label className="text-sm font-semibold">Itens medidos *</label>
                 <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="outline"
+                    className="gap-1 border-blue-500/30 text-blue-700 hover:bg-blue-50"
+                    disabled={escopoConcluido || !obraIdAtual}
+                    onClick={() => setOrcamentoPickerOpen(true)}>
+                    <ScrollText className="size-3.5 text-blue-600" /> Do Orçamento
+                  </Button>
                   <Button type="button" size="sm" variant="outline" className="gap-1 border-emerald-500/30 text-emerald-700 hover:bg-emerald-50"
                     disabled={escopoConcluido}
                     onClick={importarDoProjeto3D}>
@@ -709,7 +815,7 @@ function MedicaoFormDialog({
                   </Button>
                   <Button type="button" size="sm" variant="outline" className="gap-1"
                     disabled={escopoConcluido}
-                    onClick={() => append({ descricao: "", unidade: "", qtd_contratada: 0, qtd_executada: 0, valor_unitario: 0, percentual_anterior_item: 0, percentual_executado: 0 })}>
+                    onClick={() => append({ descricao: "", unidade: "", qtd_contratada: 0, qtd_executada: 0, valor_unitario: 0, percentual_anterior_item: 0, percentual_nesta_medicao: 0, percentual_executado: 0 })}>
                     <Plus className="size-3.5" /> Adicionar
                   </Button>
                 </div>
@@ -717,62 +823,120 @@ function MedicaoFormDialog({
               <div className="space-y-2 overflow-x-auto pb-1">
                 {fields.map((f, idx) => {
                   const it = itensWatch?.[idx];
+                  const temVinculo = !!(it?.proposta_item_id || it?.orcamento_atividade_id);
                   const percentualAnterior = Number(it?.percentual_anterior_item) || 0;
-                  const percentualAtual = Number(it?.percentual_executado) || 0;
-                  const percentualMedicao = Math.max(0, percentualAtual - percentualAnterior);
+                  const percentualNesta = Number(it?.percentual_nesta_medicao) || 0;
+                  const percentualAcum = temVinculo
+                    ? percentualAnterior + percentualNesta
+                    : Number(it?.percentual_executado) || 0;
+                  const percentualMedicao = temVinculo
+                    ? percentualNesta
+                    : Math.max(0, percentualAcum - percentualAnterior);
                   const sub = (Number(it?.qtd_contratada) || 0) * percentualMedicao / 100 * (Number(it?.valor_unitario) || 0);
                   return (
-                    <div key={f.id} className="min-w-[820px] rounded-md border p-2"><div className="text-[10px] font-semibold text-muted-foreground mb-1">{[it?.etapa_codigo, it?.etapa_nome, it?.item_codigo, it?.item_nome].filter(Boolean).join(" · ") || "Item"}</div><div className="grid grid-cols-[minmax(150px,1fr)_64px_82px_82px_88px_100px_110px_36px] gap-2 items-end">
-                      <FormField control={form.control} name={`itens.${idx}.descricao`} render={({ field }) => (
-                        <FormItem className="!mb-0"><FormControl><Input placeholder="Descrição" {...field} className="h-7 text-xs" /></FormControl></FormItem>
-                      )} />
-                      <FormField control={form.control} name={`itens.${idx}.unidade`} render={({ field }) => (
-                        <FormItem className="!mb-0"><FormControl><Input placeholder="un" {...field} className="h-7 text-xs w-14" /></FormControl></FormItem>
-                      )} />
-                      <FormField control={form.control} name={`itens.${idx}.qtd_contratada`} render={({ field }) => (
-                        <FormItem className="!mb-0"><FormLabel className="text-[10px]">Contrat</FormLabel><FormControl><Input type="number" step="0.01" placeholder="T" {...field} disabled={!!it?.proposta_item_id || (!!it?.qtd_executada && Number(it.qtd_executada) > 0)} className="h-7 text-xs" /></FormControl></FormItem>
-                      )} />
-                      <FormField control={form.control} name={`itens.${idx}.qtd_executada`} render={({ field }) => (
-                        <FormItem className="!mb-0"><FormLabel className="text-[10px]">Exec</FormLabel><FormControl><Input type="number" step="0.01" placeholder="J" {...field} disabled={!!it?.proposta_item_id || (!!field.value && Number(field.value) > 0)} className="h-7 text-xs" /></FormControl></FormItem>
-                      )} />
-                      <FormField control={form.control} name={`itens.${idx}.percentual_executado`} render={({ field }) => (
-                        <FormItem className="!mb-0"><FormLabel className="text-[10px]">% acum.</FormLabel><FormControl><Input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="%"
-                          value={field.value ?? ""}
-                          onChange={(event) => {
-                            // Mantém a edição livre: o campo numérico anterior restaurava o
-                            // mínimo a cada tecla e impedia substituir o percentual digitando.
-                            const texto = event.target.value.replace(",", ".");
-                            if (texto !== "" && !/^\d{0,3}(?:\.\d{0,2})?$/.test(texto)) return;
-                            field.onChange(texto);
-                            const percentual = Number(texto);
-                            if (!Number.isFinite(percentual)) return;
-                            const contratado = Number(form.getValues(`itens.${idx}.qtd_contratada`) || 0);
-                            form.setValue(`itens.${idx}.qtd_executada`, contratado * Math.max(0, percentual - percentualAnterior) / 100, { shouldDirty: true });
-                          }}
-                          onBlur={(event) => {
-                            field.onBlur();
-                            const digitado = Number(event.target.value.replace(",", "."));
-                            const percentual = Math.min(100, Math.max(percentualAnterior, Number.isFinite(digitado) ? digitado : percentualAnterior));
-                            field.onChange(percentual);
-                            const contratado = Number(form.getValues(`itens.${idx}.qtd_contratada`) || 0);
-                            form.setValue(`itens.${idx}.qtd_executada`, contratado * (percentual - percentualAnterior) / 100, { shouldDirty: true });
-                          }}
-                          className="h-7 text-xs"
-                        /></FormControl></FormItem>
-                      )} />
-                      <FormField control={form.control} name={`itens.${idx}.valor_unitario`} render={({ field }) => (
-                        <FormItem className="!mb-0"><FormLabel className="text-[10px]">Unit.</FormLabel><FormControl><Input type="number" step="0.01" placeholder="R$" {...field} className="h-7 text-xs" /></FormControl></FormItem>
-                      )} />
-                      <div className="h-7 flex items-center justify-end text-xs font-mono">{fmtBRL(sub)}</div>
-                      <Button type="button" size="icon" variant="ghost" className="text-destructive"
-                        disabled={!!it?.proposta_item_id}
-                        title={it?.proposta_item_id ? "Item contratado não pode ser removido" : "Remover item"}
-                        onClick={() => remove(idx)}><X className="size-4" /></Button>
-                    </div>
-                    {percentualAnterior > 0 && <p className="mt-1 text-[10px] text-muted-foreground">Executado anteriormente: {percentualAnterior.toLocaleString("pt-BR")}% · Avanço nesta medição: {percentualMedicao.toLocaleString("pt-BR")}%</p>}
+                    <div key={f.id} className="min-w-[820px] rounded-md border p-2">
+                      <div className="text-[10px] font-semibold text-muted-foreground mb-1">
+                        {[it?.etapa_codigo, it?.etapa_nome, it?.item_codigo, it?.item_nome].filter(Boolean).join(" · ") || "Item"}
+                      </div>
+                      <div className="grid grid-cols-[minmax(150px,1fr)_64px_82px_82px_88px_100px_110px_36px] gap-2 items-end">
+                        <FormField control={form.control} name={`itens.${idx}.descricao`} render={({ field }) => (
+                          <FormItem className="!mb-0"><FormControl><Input placeholder="Descrição" {...field} disabled={temVinculo && somenteLeitura} className="h-7 text-xs" /></FormControl></FormItem>
+                        )} />
+                        <FormField control={form.control} name={`itens.${idx}.unidade`} render={({ field }) => (
+                          <FormItem className="!mb-0"><FormControl><Input placeholder="un" {...field} disabled={temVinculo} className="h-7 text-xs w-14" /></FormControl></FormItem>
+                        )} />
+                        <FormField control={form.control} name={`itens.${idx}.qtd_contratada`} render={({ field }) => (
+                          <FormItem className="!mb-0"><FormLabel className="text-[10px]">Contrat</FormLabel><FormControl><Input type="number" step="0.01" placeholder="T" {...field} disabled={temVinculo || (!!it?.qtd_executada && Number(it.qtd_executada) > 0)} className="h-7 text-xs" /></FormControl></FormItem>
+                        )} />
+                        <FormField control={form.control} name={`itens.${idx}.qtd_executada`} render={({ field }) => (
+                          <FormItem className="!mb-0"><FormLabel className="text-[10px]">Exec</FormLabel><FormControl><Input type="number" step="0.0001" placeholder="J" {...field} disabled={temVinculo || (!!field.value && Number(field.value) > 0)} className="h-7 text-xs" /></FormControl></FormItem>
+                        )} />
+
+                        {/* Campo % — incremental para itens vinculados, acumulado para livres */}
+                        {temVinculo ? (
+                          <FormField control={form.control} name={`itens.${idx}.percentual_nesta_medicao`} render={({ field }) => {
+                            const saldoMax = Math.max(0, 100 - percentualAnterior);
+                            return (
+                              <FormItem className="!mb-0">
+                                <FormLabel className="text-[10px]">% nesta med.</FormLabel>
+                                <FormControl>
+                                  <Input
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="0"
+                                    value={field.value ?? ""}
+                                    onChange={(event) => {
+                                      const texto = event.target.value.replace(",", ".");
+                                      if (texto !== "" && !/^\d{0,3}(?:\.\d{0,2})?$/.test(texto)) return;
+                                      field.onChange(texto);
+                                      const nesta = Number(texto) || 0;
+                                      const novoAcum = Math.min(100, percentualAnterior + nesta);
+                                      form.setValue(`itens.${idx}.percentual_executado`, novoAcum, { shouldDirty: true });
+                                      const contratado = Number(form.getValues(`itens.${idx}.qtd_contratada`) || 0);
+                                      form.setValue(`itens.${idx}.qtd_executada`, Number((contratado * nesta / 100).toFixed(4)), { shouldDirty: true });
+                                    }}
+                                    onBlur={(event) => {
+                                      field.onBlur();
+                                      const digitado = Number(event.target.value.replace(",", "."));
+                                      const nesta = Math.min(saldoMax, Math.max(0, Number.isFinite(digitado) ? digitado : 0));
+                                      field.onChange(nesta);
+                                      form.setValue(`itens.${idx}.percentual_executado`, percentualAnterior + nesta, { shouldDirty: true });
+                                      const contratado = Number(form.getValues(`itens.${idx}.qtd_contratada`) || 0);
+                                      form.setValue(`itens.${idx}.qtd_executada`, Number((contratado * nesta / 100).toFixed(4)), { shouldDirty: true });
+                                    }}
+                                    className="h-7 text-xs"
+                                    disabled={somenteLeitura}
+                                  />
+                                </FormControl>
+                                {percentualAnterior > 0 || percentualNesta > 0 ? (
+                                  <p className="text-[10px] text-muted-foreground leading-tight whitespace-nowrap">
+                                    Ant: {percentualAnterior.toFixed(1)}% · Acum: {(percentualAnterior + percentualNesta).toFixed(1)}%
+                                  </p>
+                                ) : null}
+                              </FormItem>
+                            );
+                          }} />
+                        ) : (
+                          <FormField control={form.control} name={`itens.${idx}.percentual_executado`} render={({ field }) => (
+                            <FormItem className="!mb-0"><FormLabel className="text-[10px]">% acum.</FormLabel><FormControl><Input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="%"
+                              value={field.value ?? ""}
+                              onChange={(event) => {
+                                const texto = event.target.value.replace(",", ".");
+                                if (texto !== "" && !/^\d{0,3}(?:\.\d{0,2})?$/.test(texto)) return;
+                                field.onChange(texto);
+                                const percentual = Number(texto);
+                                if (!Number.isFinite(percentual)) return;
+                                const contratado = Number(form.getValues(`itens.${idx}.qtd_contratada`) || 0);
+                                form.setValue(`itens.${idx}.qtd_executada`, contratado * Math.max(0, percentual - percentualAnterior) / 100, { shouldDirty: true });
+                              }}
+                              onBlur={(event) => {
+                                field.onBlur();
+                                const digitado = Number(event.target.value.replace(",", "."));
+                                const percentual = Math.min(100, Math.max(percentualAnterior, Number.isFinite(digitado) ? digitado : percentualAnterior));
+                                field.onChange(percentual);
+                                const contratado = Number(form.getValues(`itens.${idx}.qtd_contratada`) || 0);
+                                form.setValue(`itens.${idx}.qtd_executada`, contratado * (percentual - percentualAnterior) / 100, { shouldDirty: true });
+                              }}
+                              className="h-7 text-xs"
+                            /></FormControl></FormItem>
+                          )} />
+                        )}
+
+                        <FormField control={form.control} name={`itens.${idx}.valor_unitario`} render={({ field }) => (
+                          <FormItem className="!mb-0"><FormLabel className="text-[10px]">Unit.</FormLabel><FormControl><Input type="number" step="0.01" placeholder="R$" {...field} disabled={temVinculo} className="h-7 text-xs" /></FormControl></FormItem>
+                        )} />
+                        <div className="h-7 flex items-center justify-end text-xs font-mono">{fmtBRL(sub)}</div>
+                        <Button type="button" size="icon" variant="ghost" className="text-destructive"
+                          disabled={temVinculo}
+                          title={temVinculo ? "Item contratado não pode ser removido" : "Remover item"}
+                          onClick={() => remove(idx)}><X className="size-4" /></Button>
+                      </div>
+                      {!temVinculo && percentualAnterior > 0 && (
+                        <p className="mt-1 text-[10px] text-muted-foreground">Executado anteriormente: {percentualAnterior.toLocaleString("pt-BR")}% · Avanço nesta medição: {percentualMedicao.toLocaleString("pt-BR")}%</p>
+                      )}
                     </div>
                   );
                 })}
@@ -800,12 +964,198 @@ function MedicaoFormDialog({
               title="Adicionar referência à medição"
             />
 
+            <OrcamentoPicker
+              open={orcamentoPickerOpen}
+              onOpenChange={setOrcamentoPickerOpen}
+              obraId={obraIdAtual}
+              idsJaAdicionados={idsAtividadesNaForm}
+              onAdicionar={adicionarDoOrcamento}
+            />
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
               <Button type="submit" disabled={submitting || carregandoEscopo || escopoConcluido || somenteLeitura}>{somenteLeitura ? "Medição faturada" : (submitting ? "Salvando…" : "Salvar")}</Button>
             </DialogFooter>
           </form>
         </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function OrcamentoPicker({
+  open, onOpenChange, obraId, idsJaAdicionados, onAdicionar,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  obraId: string;
+  idsJaAdicionados: Set<string>;
+  onAdicionar: (itens: Array<Record<string, any>>) => void;
+}) {
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [etapasAbertas, setEtapasAbertas] = useState<Set<string>>(new Set());
+
+  const { data: escopo, isLoading } = useQuery({
+    queryKey: ["escopo-analitico", obraId],
+    enabled: open && !!obraId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("escopo_obra_analitico", { p_obra_id: obraId });
+      if (error) throw error;
+      return (data ?? []) as EscopoAnaliticoItem[];
+    },
+  });
+
+  const etapas = useMemo(() => {
+    if (!escopo) return [];
+    const map = new Map<string, { id: string; codigo: string; nome: string; atividades: EscopoAnaliticoItem[] }>();
+    for (const item of escopo) {
+      const key = item.etapa_id;
+      if (!map.has(key)) map.set(key, { id: key, codigo: item.etapa_codigo ?? "", nome: item.etapa_nome ?? "", atividades: [] });
+      map.get(key)!.atividades.push(item);
+    }
+    return Array.from(map.values());
+  }, [escopo]);
+
+  useEffect(() => {
+    if (etapas.length > 0) setEtapasAbertas(new Set(etapas.map((e) => e.id)));
+  }, [etapas]);
+
+  const handleAdicionar = () => {
+    if (!escopo) return;
+    const itens = escopo
+      .filter((a) => selecionados.has(a.orcamento_atividade_id))
+      .map((a) => ({
+        orcamento_atividade_id: a.orcamento_atividade_id,
+        proposta_item_id: null,
+        etapa_codigo: a.etapa_codigo,
+        etapa_nome: a.etapa_nome,
+        item_codigo: a.atividade_codigo,
+        item_nome: null,
+        subitem_codigo: null,
+        descricao: a.descricao,
+        unidade: a.unidade ?? "",
+        qtd_contratada: Number(a.quantidade),
+        qtd_executada: 0,
+        valor_unitario: Number(a.valor_unitario),
+        percentual_anterior_item: Number(a.percentual_executado),
+        percentual_nesta_medicao: 0,
+        percentual_executado: Number(a.percentual_executado),
+      }));
+    onAdicionar(itens);
+    setSelecionados(new Set());
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) setSelecionados(new Set()); onOpenChange(o); }}>
+      <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col gap-0 p-0">
+        <DialogHeader className="px-6 pt-6 pb-3">
+          <DialogTitle>Selecionar itens do orçamento</DialogTitle>
+          <DialogDescription>Escolha as atividades a serem medidas neste boletim.</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto px-6 pb-2">
+          {isLoading ? (
+            <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>
+          ) : etapas.length === 0 ? (
+            <div className="text-center py-10 text-sm text-muted-foreground">
+              Esta obra não possui orçamento analítico com etapas e atividades.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {etapas.map((etapa) => {
+                const aberta = etapasAbertas.has(etapa.id);
+                return (
+                  <div key={etapa.id} className="rounded-md border">
+                    <button
+                      type="button"
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm font-semibold hover:bg-muted/50 rounded-md"
+                      onClick={() => setEtapasAbertas((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(etapa.id)) next.delete(etapa.id); else next.add(etapa.id);
+                        return next;
+                      })}
+                    >
+                      {aberta ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
+                      <span className="font-mono text-muted-foreground mr-1">{etapa.codigo}</span>
+                      <span>{etapa.nome}</span>
+                      <span className="ml-auto text-xs font-normal text-muted-foreground">
+                        {etapa.atividades.length} atividade{etapa.atividades.length !== 1 ? "s" : ""}
+                      </span>
+                    </button>
+
+                    {aberta && (
+                      <div className="border-t">
+                        <div className="grid grid-cols-[20px_minmax(100px,1fr)_52px_72px_90px_72px] gap-2 px-3 py-1 text-[10px] font-semibold text-muted-foreground">
+                          <div />
+                          <div>Descrição</div>
+                          <div>Un</div>
+                          <div className="text-right">Qtd</div>
+                          <div className="text-right">R$/un</div>
+                          <div className="text-right">% saldo</div>
+                        </div>
+                        {etapa.atividades.map((ativ) => {
+                          const jaAdicionado = idsJaAdicionados.has(ativ.orcamento_atividade_id);
+                          const semSaldo = Number(ativ.percentual_saldo) <= 0;
+                          const desabilitado = jaAdicionado || semSaldo;
+                          return (
+                            <div
+                              key={ativ.orcamento_atividade_id}
+                              className={cn(
+                                "grid grid-cols-[20px_minmax(100px,1fr)_52px_72px_90px_72px] gap-2 px-3 py-1.5 items-start border-t text-xs",
+                                desabilitado && "opacity-50",
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                className="mt-0.5"
+                                disabled={desabilitado}
+                                checked={selecionados.has(ativ.orcamento_atividade_id)}
+                                onChange={(e) => setSelecionados((prev) => {
+                                  const next = new Set(prev);
+                                  if (e.target.checked) next.add(ativ.orcamento_atividade_id);
+                                  else next.delete(ativ.orcamento_atividade_id);
+                                  return next;
+                                })}
+                              />
+                              <div>
+                                {ativ.atividade_codigo && (
+                                  <span className="font-mono text-muted-foreground mr-1">{ativ.atividade_codigo}</span>
+                                )}
+                                {ativ.descricao}
+                                {jaAdicionado && <span className="ml-1 text-[10px] text-muted-foreground">(já adicionado)</span>}
+                                {semSaldo && !jaAdicionado && <span className="ml-1 text-[10px] text-emerald-700">(100% executado)</span>}
+                              </div>
+                              <div className="text-muted-foreground">{ativ.unidade}</div>
+                              <div className="text-right font-mono">
+                                {Number(ativ.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 4 })}
+                              </div>
+                              <div className="text-right font-mono">
+                                {fmtBRL(Number(ativ.valor_unitario))}
+                              </div>
+                              <div className={cn("text-right font-mono", Number(ativ.percentual_saldo) > 0 ? "text-blue-600" : "text-emerald-700")}>
+                                {Number(ativ.percentual_saldo).toFixed(1)}%
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <DialogFooter className="px-6 py-4 border-t">
+          <Button type="button" variant="outline" onClick={() => { setSelecionados(new Set()); onOpenChange(false); }}>
+            Cancelar
+          </Button>
+          <Button type="button" disabled={selecionados.size === 0} onClick={handleAdicionar}>
+            Adicionar {selecionados.size > 0 ? `${selecionados.size} ` : ""}item{selecionados.size !== 1 ? "s" : ""}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
