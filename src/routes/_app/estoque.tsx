@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/hooks/use-confirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -227,6 +228,7 @@ function EstoquePage() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { perfil, roles, user } = useAuth();
   const qc = useQueryClient();
+  const { confirm, ConfirmDialog } = useConfirm();
 
   const [activeTab, setActiveTab] = useState("produtos");
 
@@ -1022,6 +1024,7 @@ function EstoquePage() {
 
   return (
     <div className="min-w-0 space-y-6">
+      {ConfirmDialog}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Produtos & Estoque</h1>
@@ -1134,10 +1137,8 @@ function EstoquePage() {
                               aria-label={`Excluir ${product.nome}`}
                               title="Excluir produto"
                               disabled={deleteProductMutation.isPending}
-                              onClick={() => {
-                                if (
-                                  window.confirm(`Excluir o produto ${product.nome} do catálogo?`)
-                                )
+                              onClick={async () => {
+                                if (await confirm("Excluir produto", `Excluir o produto "${product.nome}" do catálogo permanentemente?`))
                                   deleteProductMutation.mutate(product);
                               }}
                             >
@@ -1195,8 +1196,8 @@ function EstoquePage() {
                             aria-label={`Excluir depósito ${deposit.nome}`}
                             title="Excluir depósito"
                             disabled={deleteDepositoMutation.isPending}
-                            onClick={() => {
-                              if (window.confirm(`Excluir o depósito ${deposit.nome}?`))
+                            onClick={async () => {
+                              if (await confirm("Excluir depósito", `Excluir o depósito "${deposit.nome}" permanentemente?`))
                                 deleteDepositoMutation.mutate(deposit);
                             }}
                           >
@@ -1256,8 +1257,8 @@ function EstoquePage() {
                             className="size-11 text-destructive hover:text-destructive"
                             aria-label={`Excluir prateleira ${shelf.codigo}`}
                             title="Excluir prateleira"
-                            onClick={() => {
-                              if (window.confirm(`Excluir a prateleira ${shelf.codigo}?`))
+                            onClick={async () => {
+                              if (await confirm("Excluir prateleira", `Excluir a prateleira "${shelf.codigo}" permanentemente?`))
                                 deletePrateleiraMutation.mutate(shelf.id);
                             }}
                             disabled={deletePrateleiraMutation.isPending}

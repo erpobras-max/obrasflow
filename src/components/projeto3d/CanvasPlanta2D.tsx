@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useConfirm } from "@/hooks/use-confirm";
 import type {
   DadosProjetoBIM,
   Parede,
@@ -168,6 +169,7 @@ interface CanvasPlanta2DProps {
 export function CanvasPlanta2D({ dados, onChangeDados, somenteLeitura = false }: CanvasPlanta2DProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { confirm, ConfirmDialog } = useConfirm();
 
   // Ferramenta ativa
   const [ferramenta, setFerramenta] = useState<FerramentaAtiva>("mao");
@@ -720,9 +722,10 @@ export function CanvasPlanta2D({ dados, onChangeDados, somenteLeitura = false }:
     onChangeDados(atualizado);
   };
 
-  const handleRemoverCamada = (camadaId: string) => {
+  const handleRemoverCamada = async (camadaId: string) => {
     const camada = camadasCad.find((item) => item.id === camadaId);
-    if (!camada || !window.confirm(`Excluir a camada "${camada.nome}"? Os itens serão movidos para Geral.`)) return;
+    if (!camada) return;
+    if (!await confirm("Excluir camada", `Excluir a camada "${camada.nome}"? Os itens serão movidos para Geral.`)) return;
     registrarHistorico();
     onChangeDados(removerCamadaCad(dados, camadaId));
     if (camadaAtivaId === camadaId) setCamadaAtivaId(CAMADA_CAD_PADRAO_ID);
@@ -1874,6 +1877,8 @@ export function CanvasPlanta2D({ dados, onChangeDados, somenteLeitura = false }:
   };
 
   return (
+    <>
+      {ConfirmDialog}
     <div
       ref={containerRef}
       className="relative w-full h-full min-h-[500px] bg-white rounded-lg border border-slate-200 overflow-hidden flex select-none"
@@ -3190,6 +3195,7 @@ export function CanvasPlanta2D({ dados, onChangeDados, somenteLeitura = false }:
         </DialogContent>
       </Dialog>
     </div>
+    </>
   );
 }
 

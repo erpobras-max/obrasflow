@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "@/hooks/use-confirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -68,6 +69,7 @@ const fmtBRL = (v: number | null | undefined) =>
 function ComprasPage() {
   const { perfil, loading, user } = useAuth();
   const qc = useQueryClient();
+  const { confirm, ConfirmDialog } = useConfirm();
 
   const podeAprovar =
     perfil?.perfil === "admin" || perfil?.perfil === "diretor" || perfil?.perfil === "compras";
@@ -474,6 +476,7 @@ function ComprasPage() {
 
   return (
     <div className="space-y-6">
+      {ConfirmDialog}
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Central de Compras</h1>
         <p className="text-sm text-muted-foreground">Gerenciamento de fornecedores, materiais, cotações, solicitações e pedidos.</p>
@@ -585,16 +588,16 @@ function ComprasPage() {
                             <Button size="icon" variant="outline" className="size-7" title="Editar solicitação" onClick={() => setSolicitacaoEditModal(sol)}>
                               <Pencil className="size-3.5" />
                             </Button>
-                            <Button size="icon" variant="outline" className="size-7 text-destructive hover:text-destructive" title="Excluir solicitação" onClick={() => {
-                              if (window.confirm("Excluir esta solicitação e seus itens?")) deleteSolicitacaoMutation.mutate(sol.id);
+                            <Button size="icon" variant="outline" className="size-7 text-destructive hover:text-destructive" title="Excluir solicitação" onClick={async () => {
+                              if (await confirm("Excluir solicitação", "Esta ação removerá a solicitação e todos os seus itens. Não pode ser desfeita.")) deleteSolicitacaoMutation.mutate(sol.id);
                             }}>
                               <Trash2 className="size-3.5" />
                             </Button>
                           </>
                         )}
                         {sol.status === "aprovada" && perfil?.perfil === "admin" && (
-                          <Button size="icon" variant="outline" className="size-7 text-destructive hover:text-destructive" title="Excluir solicitação aprovada (administrador)" onClick={() => {
-                            if (window.confirm("Excluir esta solicitação aprovada e sua cotação? Essa ação não pode ser desfeita.")) deleteApprovedSolicitacaoMutation.mutate(sol.id);
+                          <Button size="icon" variant="outline" className="size-7 text-destructive hover:text-destructive" title="Excluir solicitação aprovada (administrador)" onClick={async () => {
+                            if (await confirm("Excluir solicitação aprovada", "Esta ação removerá a solicitação aprovada e sua cotação associada. Não pode ser desfeita.")) deleteApprovedSolicitacaoMutation.mutate(sol.id);
                           }}>
                             <Trash2 className="size-3.5" />
                           </Button>
@@ -789,7 +792,7 @@ function ComprasPage() {
                         <Button size="icon" variant="outline" className="size-7" title="Editar material" onClick={(e) => { e.stopPropagation(); setMaterialModal(m); }}>
                           <Pencil className="size-3.5" />
                         </Button>
-                        <Button size="icon" variant="outline" className="size-7 text-destructive hover:text-destructive" title="Excluir material" onClick={(e) => { e.stopPropagation(); if (window.confirm("Excluir este material do catálogo?")) deleteMaterialMutation.mutate(m.id); }}>
+                        <Button size="icon" variant="outline" className="size-7 text-destructive hover:text-destructive" title="Excluir material" onClick={async (e) => { e.stopPropagation(); if (await confirm("Excluir material", "O material será removido permanentemente do catálogo.")) deleteMaterialMutation.mutate(m.id); }}>
                           <Trash2 className="size-3.5" />
                         </Button>
                       </div>
