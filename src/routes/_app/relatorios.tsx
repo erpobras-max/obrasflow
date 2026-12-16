@@ -15,7 +15,19 @@ import {
   HardHat,
   Search,
   Filter,
+  Activity,
 } from "lucide-react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ReferenceLine,
+  ResponsiveContainer,
+} from "recharts";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 
@@ -56,7 +68,8 @@ type RelatorioTipo =
   | "contas_receber"
   | "contas_pagar"
   | "fluxo_caixa"
-  | "resultado_obra";
+  | "resultado_obra"
+  | "curva_s";
 
 const fmtBRL = (v: number | null | undefined) => {
   const val = (v ?? 0) / 100;
@@ -304,6 +317,86 @@ function RelatoriosPage() {
         ];
       }
 
+      if (selectedRelatorio === "curva_s") {
+        if (!filtroObra || filtroObra === "none") return [];
+        const { data: etapas } = await (supabase as any)
+          .from("obra_cronograma")
+          .select("id,nome,ordem,data_inicio,data_fim,meta_percentual,progresso")
+          .eq("obra_id", filtroObra)
+          .order("ordem");
+        const { data: obraRow } = await (supabase as any)
+          .from("obras")
+          .select("orcamento,progresso")
+          .eq("id", filtroObra)
+          .maybeSingle();
+        const { data: pagamentos } = await (supabase as any)
+          .from("contas_pagar")
+          .select("valor_pago")
+          .eq("obra_id", filtroObra)
+          .eq("status", "paga");
+
+        const etapasFiltradas = (etapas ?? []).filter(
+          (e: any) => e.data_inicio && e.data_fim
+        );
+        if (etapasFiltradas.length === 0) return [];
+
+        const toMs = (d: string) => new Date(d).getTime();
+        const minMs = Math.min(...etapasFiltradas.map((e: any) => toMs(e.data_inicio)));
+        const maxMs = Math.max(...etapasFiltradas.map((e: any) => toMs(e.data_fim)));
+        const hojeMs = Date.now();
+        const totalMeta = etapasFiltradas.reduce(
+          (s: number, e: any) => s + Number(e.meta_percentual || 0),
+          0
+        ) || 1;
+
+        // Build monthly points
+        const meses: { mes: string; mes_rotulo: string; planejado: number; ehHoje: boolean }[] = [];
+        const cur = new Date(minMs);
+        cur.setDate(1);
+        while (cur.getTime() <= maxMs) {
+          const endOfMonth = new Date(cur.getFullYear(), cur.getMonth() + 1, 0, 23, 59, 59).getTime();
+          const cumPlanned = etapasFiltradas.reduce((sum: number, e: any) => {
+            const ini = toMs(e.data_inicio);
+            const fim = toMs(e.data_fim);
+            const dur = fim - ini || 1;
+            const covered = Math.min(endOfMonth, fim) - Math.max(0, ini);
+            const pct = covered <= 0 ? 0 : (covered / dur);
+            return sum + (Number(e.meta_percentual || 0) * pct);
+          }, 0);
+          const names = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+          meses.push({
+            mes: cur.toISOString().slice(0, 7),
+            mes_rotulo: `${names[cur.getMonth()]}/${String(cur.getFullYear()).slice(2)}`,
+            planejado: parseFloat(((cumPlanned / totalMeta) * 100).toFixed(1)),
+            ehHoje: cur.getFullYear() === new Date(hojeMs).getFullYear() && cur.getMonth() === new Date(hojeMs).getMonth(),
+          });
+          cur.setMonth(cur.getMonth() + 1);
+        }
+
+        // Planned today
+        const endOfToday = hojeMs;
+        const cumPlannedHoje = etapasFiltradas.reduce((sum: number, e: any) => {
+          const ini = toMs(e.data_inicio);
+          const fim = toMs(e.data_fim);
+          const dur = fim - ini || 1;
+          const covered = Math.min(endOfToday, fim) - Math.max(0, ini);
+          const pct = covered <= 0 ? 0 : (covered / dur);
+          return sum + (Number(e.meta_percentual || 0) * pct);
+        }, 0);
+        const progPlanejadoHoje = parseFloat(((cumPlannedHoje / totalMeta) * 100).toFixed(1));
+        const progRealizado = Number(obraRow?.progresso ?? 0);
+        const custoReal = (pagamentos ?? []).reduce((s: number, p: any) => s + Number(p.valor_pago || 0), 0);
+        const orcamento = Number(obraRow?.orcamento ?? 0);
+        const bcwp = orcamento > 0 ? orcamento * (progRealizado / 100) : null;
+        const idp = progPlanejadoHoje > 0 ? parseFloat((progRealizado / progPlanejadoHoje).toFixed(2)) : null;
+        const idc = bcwp !== null && custoReal > 0 ? parseFloat((bcwp / custoReal).toFixed(2)) : null;
+
+        return [
+          { _meta: true, progRealizado, progPlanejadoHoje, idp, idc, orcamento, custoReal },
+          ...meses,
+        ];
+      }
+
       return [];
     },
   });
@@ -394,6 +487,20 @@ function RelatoriosPage() {
         "Previsto (R$)": item.previsto / 100,
         "Realizado (R$)": item.realizado / 100,
       }));
+    } else if (selectedRelatorio === "curva_s") {
+      const meta = reportData[0] as any;
+      const pontos = reportData.slice(1) as any[];
+      rows = [
+        { "Indicador": "Progresso Realizado (%)", "Valor": meta?.progRealizado ?? 0 },
+        { "Indicador": "Progresso Planejado Hoje (%)", "Valor": meta?.progPlanejadoHoje ?? 0 },
+        { "Indicador": "IDP (Índice Desempenho Prazo)", "Valor": meta?.idp ?? "—" },
+        { "Indicador": "IDC (Índice Desempenho Custo)", "Valor": meta?.idc ?? "—" },
+        {},
+        ...pontos.map((p: any) => ({
+          "Mês": p.mes_rotulo,
+          "Planejado (%)": p.planejado,
+        })),
+      ];
     }
 
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -407,6 +514,7 @@ function RelatoriosPage() {
   const menuItems = [
     { type: "situacao_obras", label: "Situação das Obras", cat: "OPERACIONAL" as Categoria, icon: Building2 },
     { type: "cronograma_fisico", label: "Cronograma Físico", cat: "OPERACIONAL" as Categoria, icon: Layers },
+    { type: "curva_s", label: "Curva S / IDC / IDP", cat: "OPERACIONAL" as Categoria, icon: Activity },
     { type: "compras_periodo", label: "Compras por Período", cat: "OPERACIONAL" as Categoria, icon: ShoppingCart },
     { type: "posicao_estoque", label: "Posição de Estoque", cat: "OPERACIONAL" as Categoria, icon: Package },
     { type: "contas_receber", label: "Contas a Receber", cat: "FINANCEIRO" as Categoria, icon: TrendingUp },
@@ -503,7 +611,8 @@ function RelatoriosPage() {
             selectedRelatorio === "compras_periodo" ||
             selectedRelatorio === "contas_receber" ||
             selectedRelatorio === "contas_pagar" ||
-            selectedRelatorio === "resultado_obra") && (
+            selectedRelatorio === "resultado_obra" ||
+            selectedRelatorio === "curva_s") && (
             <div className="space-y-1">
               <label className="text-[10px] uppercase font-bold text-muted-foreground">Obra</label>
               <Select value={filtroObra} onValueChange={setFiltroObra}>
@@ -652,7 +761,64 @@ function RelatoriosPage() {
               <Download className="size-8 opacity-25 mb-1.5" />
               Nenhum dado localizado para os filtros selecionados.
             </div>
-          ) : (
+          ) : selectedRelatorio === "curva_s" ? (() => {
+              const meta = (reportData[0] ?? {}) as any;
+              const pontos = reportData.slice(1) as any[];
+              const idpColor = meta.idp == null ? "text-muted-foreground" : meta.idp >= 1 ? "text-green-700" : meta.idp >= 0.85 ? "text-amber-700" : "text-red-700";
+              const idcColor = meta.idc == null ? "text-muted-foreground" : meta.idc >= 1 ? "text-green-700" : meta.idc >= 0.85 ? "text-amber-700" : "text-red-700";
+              const mesHoje = new Date().toISOString().slice(0, 7);
+              return (
+                <div className="space-y-6">
+                  {/* KPI badges */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="rounded-lg border p-3 text-center">
+                      <div className="text-xs text-muted-foreground mb-1">Realizado</div>
+                      <div className="text-2xl font-bold font-mono text-blue-700">{meta.progRealizado ?? 0}%</div>
+                    </div>
+                    <div className="rounded-lg border p-3 text-center">
+                      <div className="text-xs text-muted-foreground mb-1">Planejado Hoje</div>
+                      <div className="text-2xl font-bold font-mono text-slate-700">{meta.progPlanejadoHoje ?? 0}%</div>
+                    </div>
+                    <div className="rounded-lg border p-3 text-center">
+                      <div className="text-xs text-muted-foreground mb-1">IDP (Prazo)</div>
+                      <div className={`text-2xl font-bold font-mono ${idpColor}`}>
+                        {meta.idp != null ? meta.idp.toFixed(2) : "—"}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground mt-0.5">{meta.idp == null ? "sem dados" : meta.idp >= 1 ? "adiantado" : "atrasado"}</div>
+                    </div>
+                    <div className="rounded-lg border p-3 text-center">
+                      <div className="text-xs text-muted-foreground mb-1">IDC (Custo)</div>
+                      <div className={`text-2xl font-bold font-mono ${idcColor}`}>
+                        {meta.idc != null ? meta.idc.toFixed(2) : "—"}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground mt-0.5">{meta.idc == null ? "sem dados financeiros" : meta.idc >= 1 ? "abaixo do orçamento" : "acima do orçamento"}</div>
+                    </div>
+                  </div>
+                  {/* Curva S chart */}
+                  <div>
+                    <div className="text-sm font-semibold mb-2">Curva S — Progresso Físico Acumulado</div>
+                    <div className="h-72">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={pontos} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="mes_rotulo" tickLine={false} style={{ fontSize: 10 }} />
+                          <YAxis domain={[0, 100]} tickLine={false} style={{ fontSize: 10 }} tickFormatter={(v) => `${v}%`} />
+                          <Tooltip formatter={(v: any) => `${v}%`} />
+                          <Legend verticalAlign="top" height={28} wrapperStyle={{ fontSize: 11 }} />
+                          <ReferenceLine x={pontos.find((p) => p.mes === mesHoje)?.mes_rotulo} stroke="#ef4444" strokeDasharray="4 4" label={{ value: "Hoje", fill: "#ef4444", fontSize: 10 }} />
+                          <Line name="Planejado (%)" type="monotone" dataKey="planejado" stroke="#3b82f6" strokeWidth={2} dot={false} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Ponto atual: realizado <strong>{meta.progRealizado ?? 0}%</strong> vs planejado <strong>{meta.progPlanejadoHoje ?? 0}%</strong> em {new Date().toLocaleDateString("pt-BR")}.
+                      {meta.idc == null && " IDC indisponível: registre o orçamento da obra e as despesas pagas para calculá-lo."}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()
+          : (
             <div className="border rounded-md">
               <Table>
                 <TableHeader>

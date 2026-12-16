@@ -61,6 +61,118 @@ const fmtBRL = (v: number | null | undefined) => {
   return val.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 };
 
+function IdcIdpCard() {
+  const { data: obrasAtivas } = useQuery({
+    queryKey: ["dashboard-idcidp-obras"],
+    staleTime: 1000 * 60 * 10,
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("obras")
+        .select("id,nome,numero,progresso,orcamento")
+        .eq("status", "em_andamento")
+        .order("nome");
+      return (data ?? []) as { id: string; nome: string; numero: string; progresso: number; orcamento: number | null }[];
+    },
+  });
+
+  const { data: cronogramaData } = useQuery({
+    queryKey: ["dashboard-idcidp-cronograma", obrasAtivas?.map((o) => o.id).join(",")],
+    enabled: !!obrasAtivas && obrasAtivas.length > 0,
+    staleTime: 1000 * 60 * 10,
+    queryFn: async () => {
+      if (!obrasAtivas?.length) return {};
+      const ids = obrasAtivas.map((o) => o.id);
+      const { data: etapas } = await (supabase as any)
+        .from("obra_cronograma")
+        .select("obra_id,data_inicio,data_fim,meta_percentual")
+        .in("obra_id", ids);
+      const { data: pagamentos } = await (supabase as any)
+        .from("contas_pagar")
+        .select("obra_id,valor_pago")
+        .in("obra_id", ids)
+        .eq("status", "paga");
+
+      const hoje = Date.now();
+      const result: Record<string, { idp: number | null; idc: number | null }> = {};
+      for (const obra of obrasAtivas) {
+        const etapasObra = (etapas ?? []).filter(
+          (e: any) => e.obra_id === obra.id && e.data_inicio && e.data_fim
+        );
+        const totalMeta = etapasObra.reduce((s: number, e: any) => s + Number(e.meta_percentual || 0), 0) || 1;
+        const cumPlannedHoje = etapasObra.reduce((sum: number, e: any) => {
+          const ini = new Date(e.data_inicio).getTime();
+          const fim = new Date(e.data_fim).getTime();
+          const dur = fim - ini || 1;
+          const covered = Math.min(hoje, fim) - Math.max(0, ini);
+          return sum + (Number(e.meta_percentual || 0) * (covered <= 0 ? 0 : covered / dur));
+        }, 0);
+        const progPlanejado = (cumPlannedHoje / totalMeta) * 100;
+        const idp = progPlanejado > 0 ? parseFloat((obra.progresso / progPlanejado).toFixed(2)) : null;
+
+        const custoReal = (pagamentos ?? [])
+          .filter((p: any) => p.obra_id === obra.id)
+          .reduce((s: number, p: any) => s + Number(p.valor_pago || 0), 0);
+        const orcamento = Number(obra.orcamento ?? 0);
+        const bcwp = orcamento > 0 ? orcamento * (obra.progresso / 100) : null;
+        const idc = bcwp !== null && custoReal > 0 ? parseFloat((bcwp / custoReal).toFixed(2)) : null;
+
+        result[obra.id] = { idp, idc };
+      }
+      return result;
+    },
+  });
+
+  if (!obrasAtivas || obrasAtivas.length === 0) return null;
+
+  const badge = (val: number | null | undefined, label: string) => {
+    if (val == null) return <span className="text-xs text-muted-foreground">—</span>;
+    const color = val >= 1 ? "text-green-700 bg-green-50 border-green-200" : val >= 0.85 ? "text-amber-700 bg-amber-50 border-amber-200" : "text-red-700 bg-red-50 border-red-200";
+    return (
+      <span className={`inline-flex items-center gap-1 text-xs font-mono font-bold border rounded px-1.5 py-0.5 ${color}`}>
+        {label} {val.toFixed(2)}
+      </span>
+    );
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base font-semibold flex items-center gap-2">
+          <TrendingUp className="size-4 text-primary" /> Desempenho por Obra — IDC e IDP
+        </CardTitle>
+        <p className="text-xs text-muted-foreground">IDP = Índice de Desempenho de Prazo &nbsp;|&nbsp; IDC = Índice de Desempenho de Custo &nbsp;|&nbsp; &gt; 1,00 = favorável</p>
+      </CardHeader>
+      <CardContent className="p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/40 text-xs font-medium text-muted-foreground uppercase">
+                <th className="p-3 text-left">Obra</th>
+                <th className="p-3 text-right">Progresso</th>
+                <th className="p-3 text-center">IDP (Prazo)</th>
+                <th className="p-3 text-center">IDC (Custo)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {obrasAtivas.slice(0, 8).map((o) => {
+                const kpi = cronogramaData?.[o.id];
+                return (
+                  <tr key={o.id} className="hover:bg-muted/10 transition-colors">
+                    <td className="p-3 font-semibold text-slate-800">{o.nome}</td>
+                    <td className="p-3 text-right font-mono text-xs">{o.progresso}%</td>
+                    <td className="p-3 text-center">{badge(kpi?.idp, "IDP")}</td>
+                    <td className="p-3 text-center">{badge(kpi?.idc, "IDC")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function DashboardPage() {
   const { perfil } = useAuth();
   const qc = useQueryClient();
@@ -602,6 +714,9 @@ function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* IDC / IDP por Obra */}
+      <IdcIdpCard />
 
       {/* Bottom Layout - Upcoming vencimentos */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
