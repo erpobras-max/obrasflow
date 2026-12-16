@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_PROJECT_URL, SUPABASE_ANON_KEY } from "@/integrations/supabase/client.custom";
+import { SUPABASE_PROJECT_URL } from "@/integrations/supabase/client.custom";
 import { enviarEmailResumoMatinal } from "@/lib/email-service.server";
 import type { DadosResumoExecutivo } from "@/lib/resumo-diario.types";
 import { autorizarNotificacoes } from "@/lib/notificacoes-auth.server";
 
-function getSupabaseClient() {
+function getSupabaseClient(): ReturnType<typeof createClient> {
   const runtimeEnv = (globalThis as unknown as { __env__?: Record<string, string> }).__env__;
   const serviceKey = (
     runtimeEnv?.MY_SUPABASE_SERVICE_ROLE_KEY ||
@@ -13,7 +13,11 @@ function getSupabaseClient() {
     process.env.SUPABASE_SERVICE_ROLE_KEY
   )?.trim();
 
-  return createClient(SUPABASE_PROJECT_URL, serviceKey || SUPABASE_ANON_KEY, {
+  if (!serviceKey) {
+    throw new Error("[CronResumoDiario] MY_SUPABASE_SERVICE_ROLE_KEY não configurada. O cron requer permissões de service role.");
+  }
+
+  return createClient(SUPABASE_PROJECT_URL, serviceKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -31,7 +35,14 @@ export const Route = createFileRoute("/api/cron-resumo-diario")({
 });
 
 async function processarResumoDiario(request: Request) {
-  const supabase = getSupabaseClient();
+  let supabase: ReturnType<typeof getSupabaseClient>;
+  try {
+    supabase = getSupabaseClient();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(msg);
+    return Response.json({ sucesso: false, erro: msg }, { status: 503 });
+  }
   const auth = await autorizarNotificacoes(request, supabase);
   if (!auth.autorizado) {
     return Response.json({ sucesso: false, erro: "Não autorizado." }, { status: 401 });

@@ -1,11 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_PROJECT_URL, SUPABASE_ANON_KEY } from "@/integrations/supabase/client.custom";
+import { SUPABASE_PROJECT_URL } from "@/integrations/supabase/client.custom";
 import { enviarEmailAvisoOS } from "@/lib/email-service.server";
 import { autorizarNotificacoes } from "@/lib/notificacoes-auth.server";
 import { enviarPushOneSignal, enviarSmsOneSignal, enviarTestePushOneSignal } from "@/lib/onesignal.server";
 
-function getSupabaseClient() {
+function getSupabaseClient(): ReturnType<typeof createClient> {
   const runtimeEnv = (globalThis as unknown as { __env__?: Record<string, string> }).__env__;
   const serviceKey = (
     runtimeEnv?.MY_SUPABASE_SERVICE_ROLE_KEY ||
@@ -13,7 +13,11 @@ function getSupabaseClient() {
     process.env.SUPABASE_SERVICE_ROLE_KEY
   )?.trim();
 
-  return createClient(SUPABASE_PROJECT_URL, serviceKey || SUPABASE_ANON_KEY, {
+  if (!serviceKey) {
+    throw new Error("[CronPrazos] MY_SUPABASE_SERVICE_ROLE_KEY não configurada. O cron requer permissões de service role.");
+  }
+
+  return createClient(SUPABASE_PROJECT_URL, serviceKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -48,7 +52,14 @@ export const Route = createFileRoute("/api/cron-prazos")({
 });
 
 async function processarPrazos(request: Request) {
-  const supabase = getSupabaseClient();
+  let supabase: ReturnType<typeof getSupabaseClient>;
+  try {
+    supabase = getSupabaseClient();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(msg);
+    return Response.json({ sucesso: false, erro: msg }, { status: 503 });
+  }
   const urlObj = new URL(request.url);
   const isTestePush = urlObj.searchParams.get("teste_push") === "1";
 
