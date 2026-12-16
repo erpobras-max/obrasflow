@@ -58,6 +58,7 @@ import {
   type FormaPagamentoReceita,
 } from "@/lib/financeiro.schema";
 import { cn, formatBRLInput } from "@/lib/utils";
+import { InputMoeda } from "@/components/ui/input-moeda";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -2166,20 +2167,7 @@ export function FinanceiroPage({
             </div>
             <div>
               <label className="text-sm font-medium">Valor Pago (R$)</label>
-              <Input
-                type="text"
-                value={formatBRLInput(paidVal)}
-                onChange={(e) => {
-                  const rawVal = e.target.value;
-                  const cleanDigits = rawVal.replace(/\D/g, "");
-                  if (!cleanDigits) {
-                    setPaidVal(0);
-                    return;
-                  }
-                  const val = parseInt(cleanDigits, 10) / 100;
-                  setPaidVal(val);
-                }}
-              />
+              <InputMoeda value={paidVal} onChange={setPaidVal} />
             </div>
             <div>
               <label className="text-sm font-medium block mb-1">Comprovante de Pagamento</label>
@@ -2682,21 +2670,7 @@ function ReceberFormDialog({
                   <FormItem>
                     <FormLabel>Valor Previsto (R$) *</FormLabel>
                     <FormControl>
-                      <Input
-                        type="text"
-                        {...field}
-                        value={formatBRLInput(field.value)}
-                        onChange={(e) => {
-                          const rawVal = e.target.value;
-                          const cleanDigits = rawVal.replace(/\D/g, "");
-                          if (!cleanDigits) {
-                            field.onChange(0);
-                            return;
-                          }
-                          const val = parseInt(cleanDigits, 10) / 100;
-                          field.onChange(val);
-                        }}
-                      />
+                      <InputMoeda value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -2710,15 +2684,7 @@ function ReceberFormDialog({
                   <FormItem>
                     <FormLabel>Aditivo (R$)</FormLabel>
                     <FormControl>
-                      <Input
-                        type="text"
-                        {...field}
-                        value={formatBRLInput(field.value)}
-                        onChange={(e) => {
-                          const cleanDigits = e.target.value.replace(/\D/g, "");
-                          field.onChange(cleanDigits ? parseInt(cleanDigits, 10) / 100 : 0);
-                        }}
-                      />
+                      <InputMoeda value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -3405,21 +3371,7 @@ function PagarFormDialog({
                   <FormItem>
                     <FormLabel>Valor Previsto (R$) *</FormLabel>
                     <FormControl>
-                      <Input
-                        type="text"
-                        {...field}
-                        value={formatBRLInput(field.value)}
-                        onChange={(e) => {
-                          const rawVal = e.target.value;
-                          const cleanDigits = rawVal.replace(/\D/g, "");
-                          if (!cleanDigits) {
-                            field.onChange(0);
-                            return;
-                          }
-                          const val = parseInt(cleanDigits, 10) / 100;
-                          field.onChange(val);
-                        }}
-                      />
+                      <InputMoeda value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -3600,21 +3552,7 @@ function PagarFormDialog({
                   <FormItem>
                     <FormLabel>Valor Pago (R$)</FormLabel>
                     <FormControl>
-                      <Input
-                        type="text"
-                        {...field}
-                        value={formatBRLInput(field.value)}
-                        onChange={(e) => {
-                          const rawVal = e.target.value;
-                          const cleanDigits = rawVal.replace(/\D/g, "");
-                          if (!cleanDigits) {
-                            field.onChange(0);
-                            return;
-                          }
-                          const val = parseInt(cleanDigits, 10) / 100;
-                          field.onChange(val);
-                        }}
-                      />
+                      <InputMoeda value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
