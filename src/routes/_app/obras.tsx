@@ -201,6 +201,13 @@ function ObrasPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
+      // Busca orcamentos desta obra para excluir revisões antes (FK constraint)
+      const { data: orcs } = await supabase.from("orcamentos").select("id").eq("obra_id", id);
+      if (orcs && orcs.length > 0) {
+        const orcIds = orcs.map((o: any) => o.id);
+        const { error: revErr } = await supabase.from("orcamento_revisoes").delete().in("orcamento_id", orcIds);
+        if (revErr) throw revErr;
+      }
       const { error } = await supabase.from("obras").delete().eq("id", id);
       if (error) throw error;
     },
