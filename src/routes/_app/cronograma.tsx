@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowDown, ArrowUp, FileText, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BarChart2, FileText, LayoutList, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { situacaoEtapa, validarLancamentoCronograma, type EtapaCronograma } from "@/lib/cronograma";
 import { CronogramaRelatorio } from "@/components/cronograma/cronograma-relatorio";
@@ -266,6 +266,108 @@ function EtapaEditor({
   );
 }
 
+function GanttCronograma({ etapas, hoje }: { etapas: EtapaCronograma[]; hoje: string }) {
+  const comDatas = etapas.filter((e) => e.data_inicio && e.data_fim);
+  if (comDatas.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Nenhuma etapa com datas definidas para exibir no Gantt.
+      </p>
+    );
+  }
+
+  const toMs = (d: string) => new Date(d).getTime();
+  const minMs = Math.min(...comDatas.map((e) => toMs(e.data_inicio!)));
+  const maxMs = Math.max(...comDatas.map((e) => toMs(e.data_fim!)));
+  const totalMs = maxMs - minMs || 1;
+  const hojeMs = toMs(hoje);
+
+  // Build month labels
+  const months: { label: string; left: number; width: number }[] = [];
+  const start = new Date(minMs);
+  start.setDate(1);
+  const cur = new Date(start);
+  while (cur.getTime() <= maxMs) {
+    const mStart = Math.max(cur.getTime(), minMs);
+    const next = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
+    const mEnd = Math.min(next.getTime(), maxMs);
+    const left = ((mStart - minMs) / totalMs) * 100;
+    const width = ((mEnd - mStart) / totalMs) * 100;
+    months.push({
+      label: cur.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }),
+      left,
+      width,
+    });
+    cur.setMonth(cur.getMonth() + 1);
+  }
+
+  const corEtapa = (etapa: EtapaCronograma) => {
+    if (etapa.progresso >= etapa.meta_percentual) return "bg-green-500";
+    if (toMs(etapa.data_fim!) < hojeMs) return "bg-red-500";
+    if (etapa.progresso > 0) return "bg-amber-400";
+    return "bg-blue-500";
+  };
+
+  return (
+    <div className="overflow-x-auto">
+      {/* Month header */}
+      <div className="relative h-6 mb-1 min-w-[600px]">
+        {months.map((m) => (
+          <div
+            key={m.label}
+            className="absolute top-0 text-xs text-muted-foreground border-l border-border pl-1 overflow-hidden whitespace-nowrap"
+            style={{ left: `${m.left}%`, width: `${m.width}%` }}
+          >
+            {m.label}
+          </div>
+        ))}
+      </div>
+      {/* Rows */}
+      <div className="space-y-2 min-w-[600px]">
+        {comDatas.map((etapa) => {
+          const left = ((toMs(etapa.data_inicio!) - minMs) / totalMs) * 100;
+          const width = ((toMs(etapa.data_fim!) - toMs(etapa.data_inicio!)) / totalMs) * 100;
+          const realPct = Math.min(100, (etapa.progresso / (etapa.meta_percentual || 100)) * 100);
+          return (
+            <div key={etapa.id} className="flex items-center gap-2">
+              <span className="w-32 shrink-0 text-xs truncate" title={etapa.nome}>
+                {etapa.nome}
+              </span>
+              <div className="relative flex-1 h-5 bg-muted rounded">
+                <div
+                  className={`absolute top-0 h-full rounded opacity-30 ${corEtapa(etapa)}`}
+                  style={{ left: `${left}%`, width: `${width}%` }}
+                />
+                <div
+                  className={`absolute top-0 h-full rounded ${corEtapa(etapa)}`}
+                  style={{ left: `${left}%`, width: `${(width * realPct) / 100}%` }}
+                />
+                {/* today line */}
+                {hojeMs >= minMs && hojeMs <= maxMs && (
+                  <div
+                    className="absolute top-0 h-full w-px bg-red-500"
+                    style={{ left: `${((hojeMs - minMs) / totalMs) * 100}%` }}
+                  />
+                )}
+              </div>
+              <span className="w-10 shrink-0 text-xs text-right text-muted-foreground">
+                {etapa.progresso}%
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1"><span className="inline-block size-3 rounded bg-blue-500" /> Planejada</span>
+        <span className="flex items-center gap-1"><span className="inline-block size-3 rounded bg-amber-400" /> Em execução</span>
+        <span className="flex items-center gap-1"><span className="inline-block size-3 rounded bg-green-500" /> Meta atingida</span>
+        <span className="flex items-center gap-1"><span className="inline-block size-3 rounded bg-red-500" /> Atrasada</span>
+        <span className="flex items-center gap-1"><span className="inline-block w-px h-3 bg-red-500" /> Hoje</span>
+      </div>
+    </div>
+  );
+}
+
 function CronogramaPage() {
   const searchParams = Route.useSearch();
   const { roles } = useAuth();
@@ -280,6 +382,7 @@ function CronogramaPage() {
   }, [searchParams.obraId]);
   const [excluirAberto, setExcluirAberto] = useState(false);
   const [relatorioAberto, setRelatorioAberto] = useState(false);
+  const [viewMode, setViewMode] = useState<"tabela" | "gantt">("tabela");
   const [novaEtapaNome, setNovaEtapaNome] = useState("");
   const [novaEtapaInicio, setNovaEtapaInicio] = useState("");
   const [novaEtapaFim, setNovaEtapaFim] = useState("");
@@ -512,7 +615,25 @@ function CronogramaPage() {
                 prazo vencido
               </p>
               {etapas.data.length > 0 && (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <div className="flex rounded-md border overflow-hidden">
+                    <Button
+                      variant={viewMode === "tabela" ? "default" : "ghost"}
+                      size="sm"
+                      className="rounded-none"
+                      onClick={() => setViewMode("tabela")}
+                    >
+                      <LayoutList className="size-4" /> Tabela
+                    </Button>
+                    <Button
+                      variant={viewMode === "gantt" ? "default" : "ghost"}
+                      size="sm"
+                      className="rounded-none"
+                      onClick={() => setViewMode("gantt")}
+                    >
+                      <BarChart2 className="size-4" /> Gantt
+                    </Button>
+                  </div>
                   <Button variant="outline" size="sm" onClick={() => setRelatorioAberto(true)}>
                     <FileText className="size-4" /> Relatório detalhado
                   </Button>
@@ -531,7 +652,14 @@ function CronogramaPage() {
               obra é aceita.
             </p>
           )}
-          {etapas.data?.map((etapa) => (
+          {viewMode === "gantt" && etapas.data && etapas.data.length > 0 && (
+            <Card>
+              <CardContent className="pt-4">
+                <GanttCronograma etapas={etapas.data} hoje={hoje} />
+              </CardContent>
+            </Card>
+          )}
+          {viewMode === "tabela" && etapas.data?.map((etapa) => (
             <EtapaEditor
               key={`${etapa.id}:${etapa.updated_at}`}
               etapa={etapa}
