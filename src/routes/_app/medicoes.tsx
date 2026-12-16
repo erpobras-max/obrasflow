@@ -889,9 +889,10 @@ function MedicaoFormDialog({
                                   />
                                 </FormControl>
                                 {percentualAnterior > 0 || percentualNesta > 0 ? (
-                                  <p className="text-[10px] text-muted-foreground leading-tight whitespace-nowrap">
-                                    Ant: {percentualAnterior.toFixed(1)}% · Acum: {(percentualAnterior + percentualNesta).toFixed(1)}%
-                                  </p>
+                                  <div className="flex flex-col text-[10px] text-muted-foreground leading-tight mt-0.5">
+                                    <span>Ant: {percentualAnterior.toFixed(1)}%</span>
+                                    <span>Acum: {(percentualAnterior + percentualNesta).toFixed(1)}%</span>
+                                  </div>
                                 ) : null}
                               </FormItem>
                             );
