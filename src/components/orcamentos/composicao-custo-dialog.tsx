@@ -3,6 +3,7 @@ import { Plus, Trash2, CheckCircle2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { InputCentavos } from '@/components/ui/input-centavos'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { CategoriaCusto } from '@/lib/orcamento-analitico'
 
@@ -220,16 +221,10 @@ export function ComposicaoCustoDialog({
                     </td>
 
                     <td className="py-2 px-3 text-right">
-                      <Input
-                        type="number"
-                        step="0.01"
-                        value={(item.precoUnitarioCentavos / 100).toFixed(2)}
-                        onChange={(e) =>
-                          alterar(idx, {
-                            precoUnitarioCentavos: Math.max(0, Math.round(Number(e.target.value) * 100)),
-                          })
-                        }
-                        className="h-7 w-24 text-right text-xs bg-white text-slate-900 border-slate-300 tabular-nums font-semibold"
+                      <InputCentavos
+                        valueCentavos={item.precoUnitarioCentavos}
+                        onChangeCentavos={(c) => alterar(idx, { precoUnitarioCentavos: c })}
+                        className="h-7 w-24 text-right text-xs bg-white text-slate-900 border border-slate-300 rounded-md tabular-nums font-semibold px-2"
                       />
                     </td>
 
