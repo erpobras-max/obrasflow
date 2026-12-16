@@ -569,6 +569,8 @@ export function FinanceiroPage({
 
   // Bank Account & Category States & Mutations
   const [bancoFormOpen, setBancoFormOpen] = useState(false);
+  const [bancoEditTarget, setBancoEditTarget] = useState<any>(null);
+  const [bancoExcluirId, setBancoExcluirId] = useState<string | null>(null);
   const [categoriaFormOpen, setCategoriaFormOpen] = useState(false);
   const [bancoNome, setBancoNome] = useState("");
   const [bancoTipo, setBancoTipo] = useState<"corrente" | "poupanca" | "aplicacao" | "caixa_interno">("corrente");
@@ -599,6 +601,39 @@ export function FinanceiroPage({
       setBancoFormOpen(false);
       setBancoNome("");
       setBancoSaldoInicial(0);
+    },
+    onError: (e) => toast.error(e.message)
+  });
+
+  const updateBancoMutation = useMutation({
+    mutationFn: async () => {
+      if (!bancoEditTarget) return;
+      const { error } = await supabase.from("contas_bancarias").update({
+        nome: bancoNome,
+        tipo: bancoTipo,
+        saldo_inicial: bancoSaldoInicial,
+      }).eq("id", bancoEditTarget.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Conta bancária atualizada!");
+      qc.invalidateQueries({ queryKey: ["contas-bancarias-fin"] });
+      setBancoEditTarget(null);
+      setBancoNome("");
+      setBancoSaldoInicial(0);
+    },
+    onError: (e) => toast.error(e.message)
+  });
+
+  const deleteBancoMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("contas_bancarias").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Conta bancária excluída!");
+      qc.invalidateQueries({ queryKey: ["contas-bancarias-fin"] });
+      setBancoExcluirId(null);
     },
     onError: (e) => toast.error(e.message)
   });
@@ -1944,8 +1979,35 @@ export function FinanceiroPage({
             {bankAccountsList.map((acc: any) => (
               <Card key={acc.id} className="relative overflow-hidden">
                 <CardHeader className="p-4 pb-2">
-                  <CardTitle className="text-sm font-semibold">{acc.nome}</CardTitle>
-                  <span className="text-[10px] uppercase text-muted-foreground font-mono">{acc.tipo}</span>
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <CardTitle className="text-sm font-semibold">{acc.nome}</CardTitle>
+                      <span className="text-[10px] uppercase text-muted-foreground font-mono">{acc.tipo}</span>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6"
+                        onClick={() => {
+                          setBancoEditTarget(acc);
+                          setBancoNome(acc.nome);
+                          setBancoTipo(acc.tipo);
+                          setBancoSaldoInicial(acc.saldo_inicial);
+                        }}
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 text-destructive hover:text-destructive"
+                        onClick={() => setBancoExcluirId(acc.id)}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
                 </CardHeader>
                 <CardContent className="p-4 pt-0">
                   <div className="text-xl font-bold font-mono text-primary">{fmtBRL(acc.saldoAtual)}</div>
@@ -2030,6 +2092,63 @@ export function FinanceiroPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* DIALOG: EDITAR BANCO */}
+      <Dialog open={!!bancoEditTarget} onOpenChange={(open) => { if (!open) { setBancoEditTarget(null); setBancoNome(""); setBancoSaldoInicial(0); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Editar Conta Bancária</DialogTitle>
+            <DialogDescription>Altere os dados da conta. O saldo atual é calculado a partir dos lançamentos.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">Nome da Conta / Local</label>
+              <Input placeholder="Ex: Itaú Empresa, Caixa de Obra..." value={bancoNome} onChange={(e) => setBancoNome(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">Tipo</label>
+              <Select value={bancoTipo} onValueChange={(val: any) => setBancoTipo(val)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="corrente">Conta Corrente</SelectItem>
+                  <SelectItem value="poupanca">Conta Poupança</SelectItem>
+                  <SelectItem value="aplicacao">Aplicação Financeira</SelectItem>
+                  <SelectItem value="caixa_interno">Caixa Físico Interno</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold">Saldo Inicial (R$)</label>
+              <Input type="number" step="0.01" value={bancoSaldoInicial} onChange={(e) => setBancoSaldoInicial(Number(e.target.value))} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setBancoEditTarget(null); setBancoNome(""); setBancoSaldoInicial(0); }}>Cancelar</Button>
+            <Button onClick={() => updateBancoMutation.mutate()} disabled={updateBancoMutation.isPending}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ALERTDIALOG: EXCLUIR BANCO */}
+      <AlertDialog open={!!bancoExcluirId} onOpenChange={(open) => { if (!open) setBancoExcluirId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir conta bancária?</AlertDialogTitle>
+            <AlertDialogDescription>Esta ação não pode ser desfeita. Os lançamentos vinculados a esta conta não serão excluídos.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => bancoExcluirId && deleteBancoMutation.mutate(bancoExcluirId)}
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* DIALOG: NOVA CATEGORIA */}
       <Dialog open={categoriaFormOpen} onOpenChange={setCategoriaFormOpen}>
