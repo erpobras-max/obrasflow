@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useConfirm } from "@/hooks/use-confirm";
 import { toast } from "sonner";
 import {
   AlertCircle,
@@ -84,6 +85,7 @@ const formatarMoedaInput = (centavos: number) =>
 
 export function PrestadoresServicosPanel({ obras, fornecedores, podeAprovar, isAdmin }: Props) {
   const queryClient = useQueryClient();
+  const { confirm, ConfirmDialog } = useConfirm();
   const [servicoAberto, setServicoAberto] = useState(false);
   const [servicoEditando, setServicoEditando] = useState<ServicoRow | null>(null);
   const [medicaoEditando, setMedicaoEditando] = useState<MedicaoRow | null>(null);
@@ -209,12 +211,6 @@ export function PrestadoresServicosPanel({ obras, fornecedores, podeAprovar, isA
 
   const excluirServico = useMutation({
     mutationFn: async (servico: ServicoRow) => {
-      if (
-        !window.confirm(
-          `Excluir o serviço contratado “${servico.tipo_servico}”? As medições vinculadas serão removidas; lançamentos financeiros já gerados permanecem no financeiro.`,
-        )
-      )
-        return false;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let request = (supabase as any).from("servicos_terceirizados").delete().eq("id", servico.id);
       if (!isAdmin) request = request.eq("status", "rascunho");
@@ -226,8 +222,7 @@ export function PrestadoresServicosPanel({ obras, fornecedores, podeAprovar, isA
         );
       return true;
     },
-    onSuccess: (excluido) => {
-      if (!excluido) return;
+    onSuccess: () => {
       toast.success("Serviço contratado excluído.");
       void queryClient.invalidateQueries({ queryKey: ["servicos-terceirizados"] });
       void queryClient.invalidateQueries({ queryKey: ["medicoes-terceirizados"] });
@@ -393,6 +388,7 @@ export function PrestadoresServicosPanel({ obras, fornecedores, podeAprovar, isA
 
   return (
     <div className="space-y-6">
+      {ConfirmDialog}
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
@@ -458,7 +454,12 @@ export function PrestadoresServicosPanel({ obras, fornecedores, podeAprovar, isA
                             size="sm"
                             variant="destructive"
                             disabled={excluirServico.isPending}
-                            onClick={() => excluirServico.mutate(servico)}
+                            onClick={async () => {
+                              if (await confirm(
+                                "Excluir serviço contratado",
+                                `Excluir "${servico.tipo_servico}"? As medições vinculadas serão removidas; lançamentos financeiros já gerados permanecem no financeiro.`,
+                              )) excluirServico.mutate(servico);
+                            }}
                           >
                             <Trash2 className="mr-1 size-4" /> Excluir
                           </Button>
