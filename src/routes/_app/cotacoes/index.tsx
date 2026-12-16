@@ -26,7 +26,7 @@ function CotacoesPage() {
   const excluirCotacao = useExcluirCotacao();
   const { confirm, ConfirmDialog } = useConfirm();
   const { data: cotacoes = [], isLoading } = useCotacoes({ status: status === "todos" ? undefined : status });
-  const { data: solicitacoes = [] } = useQuery({ queryKey: ["solicitacoes-aprovadas-cotacao"], queryFn: async () => { const { data, error } = await (supabase as any).from("solicitacoes_compra").select("*").eq("status", "aprovada").order("created_at", { ascending: false }); if (error) throw error; return data ?? []; } });
+  const { data: solicitacoes = [] } = useQuery({ queryKey: ["solicitacoes-aprovadas-cotacao"], queryFn: async () => { const { data, error } = await (supabase as any).from("solicitacoes_compra").select("*, obras(numero, nome)").eq("status", "aprovada").order("created_at", { ascending: false }); if (error) throw error; return data ?? []; } });
   const { data: fornecedores = [] } = useQuery({ queryKey: ["fornecedores-cotacao"], queryFn: async () => { const { data, error } = await (supabase as any).from("fornecedores").select("id,razao_social,cnpj").eq("ativo", true).order("razao_social"); if (error) throw error; return data ?? []; } });
   const cancel = useMutation({ mutationFn: async (id: string) => { const { error } = await (supabase as any).from("cotacoes_compra").update({ status: "cancelada" }).eq("id", id); if (error) throw error; }, onSuccess: () => { toast.success("Cotação cancelada"); qc.invalidateQueries({ queryKey: ["cotacoes-compra"] }); }, onError: (e: Error) => toast.error(e.message) });
   const filtered = useMemo(() => cotacoes.filter((c: any) => `${c.numero} ${c.obras?.nome || ""}`.toLowerCase().includes(busca.toLowerCase())), [cotacoes, busca]);

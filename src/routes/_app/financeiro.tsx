@@ -311,7 +311,8 @@ export function FinanceiroPage({
       let query = (supabase as any)
         .from("contas_receber")
         .select("*")
-        .order("data_vencimento", { ascending: false });
+        .order("data_vencimento", { ascending: false })
+        .limit(5000);
       if (scopedOrigin) query = query.eq("origem", scopedOrigin);
       const { data, error } = await query;
       if (error) throw error;
@@ -326,7 +327,8 @@ export function FinanceiroPage({
       let query = (supabase as any)
         .from("contas_pagar")
         .select("*")
-        .order("data_vencimento", { ascending: false });
+        .order("data_vencimento", { ascending: false })
+        .limit(5000);
       if (scopedOrigin) query = query.eq("origem", scopedOrigin);
       const { data, error } = await query;
       if (error) throw error;
