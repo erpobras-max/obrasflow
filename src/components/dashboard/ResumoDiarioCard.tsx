@@ -59,18 +59,7 @@ export function ResumoDiarioCard() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <Card className="border-border/60 bg-card/60 backdrop-blur-sm animate-pulse">
-        <CardContent className="p-4">
-          <div className="h-6 w-48 bg-muted rounded mb-2" />
-          <div className="h-4 w-72 bg-muted rounded" />
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (!resumo) return null;
+  if (isLoading || !resumo) return null;
 
   const osStats = resumo.os_stats || { vencendo_hoje: 0, atrasadas: 0, em_andamento: 0, criticas: [] };
   const finStats = resumo.financeiro_stats || {
