@@ -283,7 +283,7 @@ const cnpjFormatado = empresa?.cnpj ? formatCpfCnpj(empresa.cnpj) : ''
         @media print {
           @page {
             size: A4 portrait;
-            margin: 10mm;
+            margin: 0;
           }
           html, body {
             background: #ffffff !important;
@@ -308,9 +308,22 @@ const cnpjFormatado = empresa?.cnpj ? formatCpfCnpj(empresa.cnpj) : ''
             box-shadow: none !important;
             border: none !important;
             background: #ffffff !important;
+            gap: 0 !important;
           }
           .proposta-print-sheet * {
             visibility: visible !important;
+          }
+          .proposta-capa-cover {
+            height: 297mm !important;
+            min-height: 297mm !important;
+            max-height: 297mm !important;
+            page-break-after: always !important;
+            break-after: page !important;
+            padding: 20mm !important;
+            box-sizing: border-box !important;
+          }
+          .proposta-conteudo {
+            padding: 15mm !important;
           }
         }
       `}</style>
@@ -657,25 +670,87 @@ const cnpjFormatado = empresa?.cnpj ? formatCpfCnpj(empresa.cnpj) : ''
 
         {/* ÁREA DIREITA: PRÉ-VISUALIZAÇÃO EM TEMPO REAL DA FOLHA A4 */}
         <main className="flex-1 p-6 lg:p-10 overflow-y-auto bg-slate-200/60 flex justify-center max-h-[calc(100vh-170px)] print:p-0 print:m-0 print:max-h-none print:overflow-visible print:bg-white print:block">
-          <div className="proposta-print-sheet w-full max-w-[820px] bg-white rounded-lg shadow-xl border border-slate-300 p-8 sm:p-12 space-y-8 my-auto print:shadow-none print:border-none print:p-0 print:max-w-none print:w-full print:m-0">
+          <div className="proposta-print-sheet w-full max-w-[820px] bg-white rounded-lg shadow-xl border border-slate-300 p-8 sm:p-12 space-y-8 my-auto print:shadow-none print:border-none print:p-0 print:max-w-none print:w-full print:m-0 print:space-y-0">
             {/* CAPA COMERCIAL OPCIONAL */}
             {config.mostrarCapa && (
-              <div className="text-center py-16 border-b-2 border-slate-200 space-y-5">
-                {empresa?.logo_url ? (
-                  <div className="flex justify-center">
-                    <EmpresaLogo value={empresa.logo_url} className="h-20 w-auto max-w-48 object-contain rounded-2xl shadow" />
+              <div className="proposta-capa-cover relative flex flex-col min-h-[900px] border-b-2 border-slate-200 print:border-0 mb-8 print:mb-0 print:rounded-none rounded-lg overflow-hidden">
+                {/* Barra superior de destaque */}
+                <div className="h-2.5 bg-slate-900 shrink-0" />
+
+                {/* Área central — logo + empresa + título */}
+                <div className="flex-1 flex flex-col items-center justify-center px-12 py-10 text-center space-y-7">
+                  {/* Logo */}
+                  {config.mostrarLogo && (
+                    empresa?.logo_url ? (
+                      <EmpresaLogo value={empresa.logo_url} className="h-28 w-auto max-w-56 object-contain" />
+                    ) : (
+                      <div className="w-24 h-24 mx-auto bg-slate-900 rounded-2xl flex items-center justify-center text-white font-black text-3xl shadow-lg">
+                        {nomeEmpresa.slice(0, 2).toUpperCase()}
+                      </div>
+                    )
+                  )}
+
+                  {/* Empresa */}
+                  <div className="space-y-1">
+                    <h3 className="text-lg font-bold tracking-widest text-slate-900 uppercase">
+                      {(empresa?.razao_social || nomeEmpresa)}
+                    </h3>
+                    <p className="text-xs text-slate-400 tracking-wide">
+                      CNPJ: {cnpjFormatado}
+                      {(emailEmpresa || telefoneEmpresa) && ` · ${[emailEmpresa, telefoneEmpresa].filter(Boolean).join(' · ')}`}
+                    </p>
                   </div>
-                ) : (
-                  <div className="w-20 h-20 mx-auto bg-slate-900 rounded-2xl flex items-center justify-center text-white font-black text-2xl shadow">
-                    {nomeEmpresa.slice(0, 2).toUpperCase()}
+
+                  {/* Divisor */}
+                  <div className="flex items-center gap-4 w-full max-w-xs">
+                    <div className="flex-1 h-px bg-slate-200" />
+                    <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+                    <div className="flex-1 h-px bg-slate-200" />
                   </div>
-                )}
-                <h1 className="text-2xl font-bold text-slate-900">{config.tituloProposta}</h1>
-                <p className="text-sm text-slate-600">Obra: {proposta.obraNome ?? 'Obra'}</p>
-                <div className="pt-8 text-xs text-slate-400">{(empresa?.razao_social || nomeEmpresa).toUpperCase()}</div>
+
+                  {/* Título da proposta */}
+                  <div className="space-y-3 max-w-md">
+                    <div className="text-[9px] font-bold tracking-[0.25em] text-slate-400 uppercase">Proposta Comercial</div>
+                    <h1 className="text-3xl font-black text-slate-900 leading-tight">{config.tituloProposta}</h1>
+                    <p className="text-sm text-slate-500">{proposta.obraNome ?? 'Obra'}</p>
+                  </div>
+
+                  {/* Divisor */}
+                  <div className="flex items-center gap-4 w-full max-w-xs">
+                    <div className="flex-1 h-px bg-slate-200" />
+                    <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+                    <div className="flex-1 h-px bg-slate-200" />
+                  </div>
+
+                  {/* Contratante + dados do documento */}
+                  {config.mostrarDadosCliente && (
+                    <div className="grid grid-cols-2 gap-8 text-left w-full max-w-sm">
+                      <div>
+                        <div className="text-[8px] font-bold tracking-[0.2em] text-slate-400 uppercase mb-1.5">Contratante</div>
+                        <div className="text-sm font-bold text-slate-900">{proposta.clienteNome || '—'}</div>
+                        {proposta.clienteCpfCnpj && (
+                          <div className="text-xs text-slate-500 mt-0.5">CPF/CNPJ: {proposta.clienteCpfCnpj}</div>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[8px] font-bold tracking-[0.2em] text-slate-400 uppercase mb-1.5">Documento</div>
+                        <div className="text-sm font-bold text-slate-900 font-mono">{proposta.numero ?? '—'}</div>
+                        <div className="text-xs text-slate-500 mt-0.5">Rev. {proposta.revisaoNumero ?? 1} · {new Date().toLocaleDateString('pt-BR')}</div>
+                        {config.validadeTexto && (
+                          <div className="text-xs text-slate-500">Validade: {config.validadeTexto}</div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Barra inferior de destaque */}
+                <div className="h-2.5 bg-slate-900 shrink-0" />
               </div>
             )}
 
+            {/* CONTEÚDO DA PROPOSTA (separado da capa para controle de padding na impressão) */}
+            <div className="proposta-conteudo space-y-8">
             {/* CABEÇALHO DA PROPOSTA */}
             <div className="flex items-start justify-between border-b border-slate-200 pb-6">
               <div className="flex items-center gap-4">
@@ -877,6 +952,7 @@ const cnpjFormatado = empresa?.cnpj ? formatCpfCnpj(empresa.cnpj) : ''
                 </div>
               </div>
             )}
+            </div>{/* /proposta-conteudo */}
           </div>
         </main>
       </div>
