@@ -150,6 +150,22 @@ function PontoPage() {
     const timer = window.setInterval(() => setAgora(new Date()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const [gpsPermissao, setGpsPermissao] = useState<"granted" | "denied" | "prompt" | null>(null);
+  useEffect(() => {
+    if (!navigator.permissions) { setGpsPermissao("prompt"); return; }
+    let result: PermissionStatus | null = null;
+    const handler = () => { if (result) setGpsPermissao(result.state as "granted" | "denied" | "prompt"); };
+    navigator.permissions
+      .query({ name: "geolocation" as PermissionName })
+      .then((r) => {
+        result = r;
+        setGpsPermissao(r.state as "granted" | "denied" | "prompt");
+        r.addEventListener("change", handler);
+      })
+      .catch(() => setGpsPermissao("prompt"));
+    return () => { result?.removeEventListener("change", handler); };
+  }, []);
   const { data: funcionario, isLoading: loadingFunc } = useQuery<Funcionario | null>({
     queryKey: ["ponto-funcionario", user?.id ?? "cpf"],
     enabled: !loading,
@@ -258,6 +274,7 @@ function PontoPage() {
   }, [todosFuncionariosAtivos, apenasDestaObra, obraSelecionadaId, buscaEquipe]);
 
   const [selecionadosIds, setSelecionadosIds] = useState<string[]>([]);
+  useEffect(() => { setSelecionadosIds([]); }, [buscaEquipe, apenasDestaObra, obraSelecionadaId]);
 
   const { data: registrosEquipeHoje = [], refetch: refetchRegistrosEquipe } = useQuery<
     (RegistroPonto & { funcionario_id: string })[]
@@ -285,6 +302,7 @@ function PontoPage() {
   const { data: registros = [], isLoading: loadingRegistros } = useQuery<RegistroPonto[]>({
     queryKey: ["ponto-registros", funcionario?.id, mes],
     enabled: !!funcionario,
+    refetchInterval: mes === format(new Date(), "yyyy-MM") ? 30_000 : false,
     queryFn: async () => {
       if (!user) return (await obterRegistrosPontoCpf({ data: { mes } })) as RegistroPonto[];
       const { data, error } = await (supabase as any)
@@ -770,9 +788,22 @@ function PontoPage() {
                       >
                         <Printer className="size-3.5" /> Presença
                       </Button>
-                      <Badge variant="outline" className="flex items-center gap-1.5 bg-white text-xs h-8">
-                        <ShieldCheck className="size-3.5 text-emerald-600" />
-                        GPS Ativo
+                      <Badge
+                        variant="outline"
+                        className={`flex items-center gap-1.5 bg-white text-xs h-8 ${
+                          gpsPermissao === "denied"
+                            ? "border-red-300 text-red-700"
+                            : gpsPermissao === "granted"
+                              ? "border-emerald-300 text-emerald-700"
+                              : "border-slate-300 text-slate-500"
+                        }`}
+                      >
+                        {gpsPermissao === "denied" ? (
+                          <AlertCircle className="size-3.5 text-red-500" />
+                        ) : (
+                          <ShieldCheck className={`size-3.5 ${gpsPermissao === "granted" ? "text-emerald-600" : "text-slate-400"}`} />
+                        )}
+                        {gpsPermissao === "denied" ? "GPS Negado" : gpsPermissao === "granted" ? "GPS Ativo" : "GPS Aguardando"}
                       </Badge>
                     </div>
                   </div>
@@ -1240,9 +1271,12 @@ function PontoPage() {
                         </TableRow>
                       ) : (
                         registros.map((r) => (
-                          <TableRow key={r.id}>
+                          <TableRow key={r.id} className={r.data === hoje ? "bg-sky-50/70 border-l-2 border-l-sky-400" : undefined}>
                             <TableCell className="font-medium">
-                              {format(parseISO(r.data), "dd/MM/yyyy (EEE)", { locale: ptBR })}
+                              <span className={r.data === hoje ? "text-sky-700 font-bold" : undefined}>
+                                {format(parseISO(r.data), "dd/MM/yyyy (EEE)", { locale: ptBR })}
+                                {r.data === hoje && <span className="ml-2 rounded-full bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-700">Hoje</span>}
+                              </span>
                             </TableCell>
                             <TableCell>{hora(r.hora_entrada)}</TableCell>
                             <TableCell>{hora(r.hora_saida_almoco)}</TableCell>
@@ -1355,12 +1389,18 @@ function PontoPage() {
               ))}
             </div>
             <div className="space-y-2">
-              <Label>Motivo</Label>
+              <div className="flex items-center justify-between">
+                <Label>Motivo</Label>
+                <span className={`text-xs ${ajuste.motivo.trim().length < 5 ? "text-slate-400" : "text-slate-500"}`}>
+                  {ajuste.motivo.trim().length < 5 ? `mín. 5 · ` : ""}{ajuste.motivo.length}/500
+                </span>
+              </div>
               <Textarea
                 value={ajuste.motivo}
                 onChange={(e) => setAjuste((a) => ({ ...a, motivo: e.target.value }))}
                 placeholder="Explique por que o ajuste é necessário."
                 rows={4}
+                maxLength={500}
               />
             </div>
           </div>
