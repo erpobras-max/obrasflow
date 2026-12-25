@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputCentavos } from "@/components/ui/input-centavos";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -525,18 +526,10 @@ export function ContratoEditorDialog({
                               />
                             </TableCell>
                             <TableCell>
-                              <Input
-                                type="number"
-                                step="any"
-                                value={item.precoUnitarioCentavos / 100}
-                                onChange={(e) =>
-                                  atualizarItem(
-                                    idx,
-                                    "precoUnitarioCentavos",
-                                    Math.round((parseFloat(e.target.value) || 0) * 100)
-                                  )
-                                }
-                                className="h-7 text-xs text-right"
+                              <InputCentavos
+                                valueCentavos={item.precoUnitarioCentavos}
+                                onChangeCentavos={(c) => atualizarItem(idx, "precoUnitarioCentavos", c)}
+                                className="h-7 text-xs text-right border border-input rounded-md px-2 bg-background"
                               />
                             </TableCell>
                             <TableCell className="text-right text-xs font-medium text-slate-800">
