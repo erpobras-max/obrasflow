@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { InputMoeda } from "@/components/ui/input-moeda";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -193,12 +194,9 @@ export function EspacoFormDialog({
               />
             </Field>
             <Field label="Valor por hora (R$)" required>
-              <Input
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={form.valor_hora || ""}
-                onChange={(e) => update("valor_hora", Number(e.target.value))}
+              <InputMoeda
+                value={Number(form.valor_hora) || 0}
+                onChange={(v) => update("valor_hora", v)}
               />
             </Field>
             <Field label="Duração mínima (minutos)" required>
