@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { Loader2, DollarSign, Calendar, AlertTriangle, CheckCircle2, TrendingUp, ExternalLink } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { Loader2, DollarSign, Calendar, AlertTriangle, CheckCircle2, TrendingUp, ExternalLink, Clock } from "lucide-react";
+import { format, isBefore, parseISO, startOfDay } from "date-fns";
 
 import { supabase } from "@/integrations/supabase/client.custom";
 import { usePortalContext } from "@/hooks/use-portal-context";
@@ -14,7 +14,31 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { STATUS_RECEBER_BADGE, STATUS_RECEBER_LABEL, type StatusReceber } from "@/lib/financeiro.schema";
+import { type StatusReceber } from "@/lib/financeiro.schema";
+
+// Labels e cores voltados para o cliente (diferentes do painel admin)
+const PORTAL_STATUS_LABEL: Record<string, string> = {
+  recebida: "Pago",
+  aberta: "A vencer",
+  atrasada: "Vencido",
+  cancelada: "Cancelado",
+};
+
+const PORTAL_STATUS_BADGE: Record<string, string> = {
+  recebida: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  aberta: "bg-blue-100 text-blue-800 border-blue-200",
+  atrasada: "bg-red-100 text-red-800 border-red-200",
+  cancelada: "bg-slate-100 text-slate-500 border-slate-200",
+};
+
+// Resolve status considerando a data (caso o backend não atualize automaticamente)
+function resolverStatusPortal(status: StatusReceber, dataVencimento: string): string {
+  if (status === "recebida" || status === "cancelada") return status;
+  const hoje = startOfDay(new Date());
+  const venc = startOfDay(parseISO(dataVencimento));
+  if (isBefore(venc, hoje)) return "atrasada";
+  return "aberta";
+}
 
 export const Route = createFileRoute("/portal/financeiro")({
   component: PortalFinanceiro,
@@ -72,25 +96,23 @@ function PortalFinanceiro() {
     enabled: !!user,
   });
 
-  // Calculate totals
+  // Calculate totals usando status resolvido pela data
   const stats = useMemo(() => {
     const list = contasReceber ?? [];
     let totalContratado = 0;
     let pago = 0;
     let atrasado = 0;
-    let pendente = 0;
 
     list.forEach((l) => {
-      if (l.status === "cancelada") return;
-      
+      const statusResolvido = resolverStatusPortal(l.status, l.data_vencimento);
+      if (statusResolvido === "cancelada") return;
+
       totalContratado += l.valor_total;
-      
-      if (l.status === "recebida") {
+
+      if (statusResolvido === "recebida") {
         pago += l.valor_recebido ?? l.valor_total;
-      } else if (l.status === "atrasada") {
+      } else if (statusResolvido === "atrasada") {
         atrasado += l.valor_total;
-      } else if (l.status === "aberta") {
-        pendente += l.valor_total;
       }
     });
 
@@ -98,7 +120,6 @@ function PortalFinanceiro() {
       totalContratado,
       pago,
       atrasado,
-      pendente,
       saldoDevedor: totalContratado - pago,
     };
   }, [contasReceber]);
@@ -154,24 +175,24 @@ function PortalFinanceiro() {
 
         <Card className="bg-white border shadow-sm">
           <CardHeader className="pb-1.5 flex flex-row items-center justify-between">
-            <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Saldo Devedor</span>
-            <DollarSign className="size-4 text-blue-500" />
+            <span className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">A Pagar</span>
+            <Clock className="size-4 text-blue-500" />
           </CardHeader>
           <CardContent>
             <div className="text-xl font-bold font-mono text-blue-600">{fmtBRL(stats.saldoDevedor)}</div>
-            <p className="text-[10px] text-muted-foreground mt-1">Valor restante a faturar</p>
+            <p className="text-[10px] text-muted-foreground mt-1">Valor restante em aberto</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Warning if there are late payments */}
       {stats.atrasado > 0 && (
-        <div className="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-xl flex items-start gap-3">
-          <AlertTriangle className="size-5 text-amber-600 shrink-0 mt-0.5" />
+        <div className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl flex items-start gap-3">
+          <AlertTriangle className="size-5 text-red-600 shrink-0 mt-0.5" />
           <div>
-            <h4 className="text-xs font-bold uppercase tracking-wide">Parcelas em Atraso Identificadas</h4>
-            <p className="text-xs mt-0.5 text-amber-800/90">
-              Identificamos <span className="font-bold">{fmtBRL(stats.atrasado)}</span> em parcelas pendentes de pagamento. Por favor, regularize junto ao setor financeiro.
+            <h4 className="text-xs font-bold uppercase tracking-wide">Parcelas Vencidas</h4>
+            <p className="text-xs mt-0.5 text-red-800/90">
+              Você possui <span className="font-bold">{fmtBRL(stats.atrasado)}</span> em parcelas vencidas. Entre em contato com o setor financeiro para regularizar.
             </p>
           </div>
         </div>
@@ -179,15 +200,15 @@ function PortalFinanceiro() {
 
       {/* Installments Table */}
       <div className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-800">Cronograma de Faturamento</h2>
+        <h2 className="text-lg font-bold text-slate-800">Cronograma de Pagamento</h2>
         <div className="rounded-xl border bg-white overflow-hidden shadow-sm">
           <Table>
             <TableHeader className="bg-slate-50">
               <TableRow>
                 <TableHead className="text-xs font-bold text-slate-500">Parcela / Descrição</TableHead>
                 <TableHead className="text-xs font-bold text-slate-500">Vencimento</TableHead>
-                <TableHead className="text-xs font-bold text-slate-500">Pagamento</TableHead>
-                <TableHead className="text-xs font-bold text-slate-500">Status</TableHead>
+                <TableHead className="text-xs font-bold text-slate-500">Pago em</TableHead>
+                <TableHead className="text-xs font-bold text-slate-500">Situação</TableHead>
                 <TableHead className="text-right text-xs font-bold text-slate-500">Valor</TableHead>
                 <TableHead className="text-right text-xs font-bold text-slate-500">Ação</TableHead>
               </TableRow>
@@ -201,7 +222,9 @@ function PortalFinanceiro() {
                   </TableCell>
                 </TableRow>
               ) : (
-                contasReceber?.map((l) => (
+                contasReceber?.map((l) => {
+                  const statusPortal = resolverStatusPortal(l.status, l.data_vencimento);
+                  return (
                   <TableRow key={l.id} className="hover:bg-slate-50/50">
                     <TableCell className="font-semibold text-slate-800 text-xs sm:text-sm">{l.descricao}</TableCell>
                     <TableCell className="text-xs text-slate-600">
@@ -211,22 +234,23 @@ function PortalFinanceiro() {
                       {l.data_recebimento ? format(parseISO(l.data_recebimento), "dd/MM/yyyy") : "—"}
                     </TableCell>
                     <TableCell>
-                      <Badge className={cn("text-[10px] py-0.5 px-2 border", STATUS_RECEBER_BADGE[l.status])}>
-                        {STATUS_RECEBER_LABEL[l.status]}
+                      <Badge className={cn("text-[10px] py-0.5 px-2 border", PORTAL_STATUS_BADGE[statusPortal])}>
+                        {PORTAL_STATUS_LABEL[statusPortal]}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right font-mono font-bold text-xs sm:text-sm text-slate-700">
                       {fmtBRL(l.valor_total)}
                     </TableCell>
                     <TableCell className="text-right">
-                      {l.link_pagamento && l.status !== "recebida" && (
-                        <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => window.open(l.link_pagamento, "_blank", "noopener,noreferrer")}>
+                      {l.link_pagamento && statusPortal !== "recebida" && (
+                        <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => window.open(l.link_pagamento!, "_blank", "noopener,noreferrer")}>
                           Pagar agora <ExternalLink className="size-3" />
                         </Button>
                       )}
                     </TableCell>
                   </TableRow>
-                ))
+                  );
+                })
               )}
             </TableBody>
           </Table>

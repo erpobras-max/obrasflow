@@ -73,6 +73,7 @@ function PortalDocumentos() {
       if (error) throw error;
       return (data ?? []) as DocumentRow[];
     },
+    enabled: !!obraId,
   });
 
   const handleDownload = (doc: DocumentRow) => {
