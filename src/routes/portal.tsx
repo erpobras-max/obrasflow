@@ -83,6 +83,21 @@ function PortalLayout() {
     navigate({ to: "/auth", replace: true });
   };
 
+  // Contagem de decisões pendentes para badge no menu
+  const { data: decisoesPendentes = 0 } = useQuery({
+    queryKey: ["portal-decisoes-pendentes", selectedObraId],
+    queryFn: async () => {
+      const { count } = await (supabase as any)
+        .from("portal_solicitacoes")
+        .select("id", { count: "exact", head: true })
+        .eq("obra_id", selectedObraId)
+        .eq("status", "pendente");
+      return count ?? 0;
+    },
+    enabled: !!selectedObraId,
+    refetchInterval: 60_000,
+  });
+
   if (loading || !user || (loadingObras && !selectedObraId)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -95,18 +110,18 @@ function PortalLayout() {
   const nomeUsuario = perfil?.nome ?? user.email?.split("@")[0] ?? "Cliente";
 
   const menuItems = [
-    { label: "Obras", icon: LayoutDashboard, to: "/portal" },
-    { label: "Contratos", icon: FileSignature, to: "/portal/contratos" },
+    { label: "Obras", icon: LayoutDashboard, to: "/portal", badge: 0 },
+    { label: "Contratos", icon: FileSignature, to: "/portal/contratos", badge: 0 },
     ...(selectedObraId
       ? [
-          { label: "Proposta", icon: FileText, to: "/portal/proposta" },
-          { label: "Decisões", icon: ClipboardCheck, to: "/portal/decisoes" },
-          { label: "Maquete 3D", icon: Boxes, to: "/portal/projeto" },
-          { label: "Fotos", icon: Image, to: "/portal/fotos" },
-          { label: "Documentos", icon: Folder, to: "/portal/documentos" },
+          { label: "Proposta", icon: FileText, to: "/portal/proposta", badge: 0 },
+          { label: "Decisões", icon: ClipboardCheck, to: "/portal/decisoes", badge: decisoesPendentes },
+          { label: "Maquete 3D", icon: Boxes, to: "/portal/projeto", badge: 0 },
+          { label: "Fotos", icon: Image, to: "/portal/fotos", badge: 0 },
+          { label: "Documentos", icon: Folder, to: "/portal/documentos", badge: 0 },
         ]
       : []),
-    { label: "Financeiro", icon: DollarSign, to: "/portal/financeiro" },
+    { label: "Financeiro", icon: DollarSign, to: "/portal/financeiro", badge: 0 },
   ];
 
   return (
@@ -171,7 +186,7 @@ function PortalLayout() {
                 <Link
                   key={item.to}
                   to={item.to}
-                  className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+                  className={`relative flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
                     active
                       ? "bg-primary/10 text-primary"
                       : "text-muted-foreground hover:bg-slate-100 hover:text-foreground"
@@ -179,6 +194,11 @@ function PortalLayout() {
                 >
                   <item.icon className="size-4" />
                   {item.label}
+                  {item.badge > 0 && (
+                    <span className="ml-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                      {item.badge > 9 ? "9+" : item.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -213,12 +233,19 @@ function PortalLayout() {
             <Link
               key={item.to}
               to={item.to}
-              className={`flex flex-col items-center justify-center flex-1 h-full py-1 transition-colors ${
+              className={`relative flex flex-col items-center justify-center flex-1 h-full py-1 transition-colors ${
                 active ? "text-primary" : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <item.icon className="size-5 mb-1" />
-              <span className="text-[10px] font-medium leading-none">{item.label}</span>
+              <div className="relative">
+                <item.icon className="size-5" />
+                {item.badge > 0 && (
+                  <span className="absolute -top-1.5 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-500 px-0.5 text-[8px] font-bold text-white">
+                    {item.badge > 9 ? "9+" : item.badge}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] font-medium leading-none mt-1">{item.label}</span>
             </Link>
           );
         })}

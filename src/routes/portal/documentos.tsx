@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Loader2, FileText, Download, Search, AlertCircle, FileSpreadsheet, FileArchive, Eye, X } from "lucide-react";
+import { Loader2, FileText, Download, Search, AlertCircle, FileSpreadsheet, FileArchive, Eye, X, Filter } from "lucide-react";
 import { format, parseISO } from "date-fns";
 
 import { supabase } from "@/integrations/supabase/client.custom";
@@ -11,8 +11,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { CATEGORIA_LABELS, type DocumentRow } from "@/lib/documentos.schema";
+import { CATEGORIA_LABELS, CATEGORIAS_DOCUMENTO, type DocumentRow } from "@/lib/documentos.schema";
 import { openR2File, getR2Url } from "@/lib/r2";
 
 export const Route = createFileRoute("/portal/documentos")({
@@ -57,6 +58,7 @@ const getFileIcon = (mime: string | null) => {
 function PortalDocumentos() {
   const { obraId } = usePortalContext();
   const [search, setSearch] = useState("");
+  const [categoria, setCategoria] = useState<string>("todas");
   const [previewDoc, setPreviewDoc] = useState<DocumentRow | null>(null);
 
   // Fetch documents
@@ -84,9 +86,11 @@ function PortalDocumentos() {
     }
   };
 
-  const filteredDocs = documentos?.filter((doc) =>
-    doc.nome.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredDocs = documentos?.filter((doc) => {
+    const matchSearch = doc.nome.toLowerCase().includes(search.toLowerCase());
+    const matchCategoria = categoria === "todas" || doc.categoria === categoria;
+    return matchSearch && matchCategoria;
+  });
 
   if (isLoading) {
     return (
@@ -124,14 +128,30 @@ function PortalDocumentos() {
           </p>
         </div>
 
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-          <Input
-            placeholder="Buscar por nome..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 h-9 text-xs sm:text-sm bg-slate-50"
-          />
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <div className="relative w-full sm:w-56">
+            <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
+            <Input
+              placeholder="Buscar por nome..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9 h-9 text-xs sm:text-sm bg-slate-50"
+            />
+          </div>
+          <Select value={categoria} onValueChange={setCategoria}>
+            <SelectTrigger className="h-9 w-full sm:w-40 text-xs sm:text-sm bg-slate-50 gap-1">
+              <Filter className="size-3.5 text-muted-foreground shrink-0" />
+              <SelectValue placeholder="Categoria" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas" className="text-xs sm:text-sm">Todas as categorias</SelectItem>
+              {CATEGORIAS_DOCUMENTO.map((cat) => (
+                <SelectItem key={cat} value={cat} className="text-xs sm:text-sm">
+                  {CATEGORIA_LABELS[cat]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
