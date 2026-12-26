@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 interface InputMoedaProps {
   value: number;
   onChange: (val: number) => void;
+  onBlur?: () => void;
   className?: string;
   placeholder?: string;
   disabled?: boolean;
@@ -14,6 +15,7 @@ interface InputMoedaProps {
 export function InputMoeda({
   value,
   onChange,
+  onBlur: onBlurProp,
   className,
   placeholder = "0,00",
   disabled,
@@ -31,7 +33,6 @@ export function InputMoeda({
         })
       : "";
 
-  // Seleciona tudo DEPOIS do React re-renderizar com o rawText correto
   useEffect(() => {
     if (focused && inputRef.current) {
       inputRef.current.select();
@@ -53,6 +54,7 @@ export function InputMoeda({
     const normalized = rawText.replace(/\./g, "").replace(",", ".");
     const parsed = parseFloat(normalized);
     onChange(isNaN(parsed) ? 0 : Math.round(parsed * 100) / 100);
+    onBlurProp?.();
   };
 
   return (

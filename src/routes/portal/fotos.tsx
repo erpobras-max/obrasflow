@@ -108,6 +108,18 @@ function PortalFotos() {
     }
   };
 
+  // Navegação por teclado no lightbox
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") setLightboxIndex((prev) => prev !== null ? (prev + 1) % filteredPhotos.length : null);
+      else if (e.key === "ArrowLeft") setLightboxIndex((prev) => prev !== null ? (prev - 1 + filteredPhotos.length) % filteredPhotos.length : null);
+      else if (e.key === "Escape") setLightboxIndex(null);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [lightboxIndex, filteredPhotos.length]);
+
   if (isLoading) {
     return (
       <div className="flex justify-center py-20">

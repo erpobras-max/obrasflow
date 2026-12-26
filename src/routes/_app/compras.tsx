@@ -33,6 +33,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputMoeda } from "@/components/ui/input-moeda";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1425,7 +1426,7 @@ function SolicitacaoDialog({
                     <FormField control={form.control as any} name={`itens.${idx}.valor_estimado`} render={({ field }) => (
                       <FormItem>
                         <FormLabel className="text-xs text-muted-foreground">Valor estimado</FormLabel>
-                        <FormControl><Input type="number" min="0" step="0.01" placeholder="R$ 0,00" {...field} /></FormControl>
+                        <FormControl><InputMoeda value={Number(field.value) || 0} onChange={field.onChange} onBlur={field.onBlur} placeholder="0,00" /></FormControl>
                       </FormItem>
                     )} />
 
@@ -1744,7 +1745,7 @@ function GerarPedidoDialog({
                     </div>
                     <FormField control={form.control as any} name={`itens.${idx}.valor_unit`} render={({ field }) => (
                       <FormItem>
-                        <FormControl><Input type="number" step="0.01" placeholder="R$ Unit" {...field} /></FormControl>
+                        <FormControl><InputMoeda value={Number(field.value) || 0} onChange={field.onChange} onBlur={field.onBlur} placeholder="0,00" /></FormControl>
                       </FormItem>
                     )} />
                   </div>

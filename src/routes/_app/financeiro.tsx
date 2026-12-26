@@ -300,6 +300,7 @@ export function FinanceiroPage({
   const [filtroStatusReceber, setFiltroStatusReceber] = useState("todos");
   const [filtroStatusPagar, setFiltroStatusPagar] = useState("todos");
   const [filtroOrigem, setFiltroOrigem] = useState("todos");
+  const [filtroMes, setFiltroMes] = useState("todos");
 
   useEffect(() => {
     setFiltroOrigem(scopedOrigin ?? "todos");
@@ -766,9 +767,10 @@ export function FinanceiroPage({
             ? !cr.obra_id
             : cr.obra_id === filtroObra;
       const matchStatus = filtroStatusReceber === "todos" || cr.status === filtroStatusReceber;
-      return matchObra && matchStatus;
+      const matchMes = filtroMes === "todos" || cr.data_vencimento?.slice(0, 7) === filtroMes;
+      return matchObra && matchStatus && matchMes;
     });
-  }, [contasReceberFiltradas, filtroObra, filtroStatusReceber]);
+  }, [contasReceberFiltradas, filtroObra, filtroStatusReceber, filtroMes]);
 
   const filtradosPagar = useMemo(() => {
     return (contasPagarFiltradas ?? []).filter((cp) => {
@@ -779,9 +781,10 @@ export function FinanceiroPage({
             ? !cp.obra_id
             : cp.obra_id === filtroObra;
       const matchStatus = filtroStatusPagar === "todos" || cp.status === filtroStatusPagar;
-      return matchObra && matchStatus;
+      const matchMes = filtroMes === "todos" || cp.data_vencimento?.slice(0, 7) === filtroMes;
+      return matchObra && matchStatus && matchMes;
     });
-  }, [contasPagarFiltradas, filtroObra, filtroStatusPagar]);
+  }, [contasPagarFiltradas, filtroObra, filtroStatusPagar, filtroMes]);
 
   // Cash Flow charts calculation
   const cashFlowData = useMemo(() => {
@@ -1318,6 +1321,33 @@ export function FinanceiroPage({
                     {o.numero} — {o.nome}
                   </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="text-sm font-medium text-muted-foreground flex items-center gap-1.5">
+              <CalendarDays className="size-4" /> Período:
+            </div>
+            <Select value={filtroMes} onValueChange={setFiltroMes}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Todos os períodos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os períodos</SelectItem>
+                {Array.from({ length: 18 }, (_, i) => {
+                  const d = new Date();
+                  d.setDate(1);
+                  d.setMonth(d.getMonth() - 6 + i);
+                  const key = d.toISOString().slice(0, 7);
+                  const [y, m] = key.split("-");
+                  const meses = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+                  return (
+                    <SelectItem key={key} value={key}>
+                      {meses[parseInt(m, 10) - 1]}/{y}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
           </div>

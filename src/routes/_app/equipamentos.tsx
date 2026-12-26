@@ -16,6 +16,7 @@ import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputMoeda } from "@/components/ui/input-moeda";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -930,7 +931,7 @@ function EquipamentosPage() {
                 <FormField control={eqForm.control} name="valor_aquisicao" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Valor de Compra (R$)</FormLabel>
-                    <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                    <FormControl><InputMoeda value={Number(field.value) || 0} onChange={field.onChange} onBlur={field.onBlur} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />
@@ -940,7 +941,7 @@ function EquipamentosPage() {
                 <FormField control={eqForm.control} name="custo_hora" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Custo de Alocação por Hora (R$) *</FormLabel>
-                    <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                    <FormControl><InputMoeda value={Number(field.value) || 0} onChange={field.onChange} onBlur={field.onBlur} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />

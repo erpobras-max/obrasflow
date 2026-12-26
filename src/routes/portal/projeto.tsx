@@ -26,7 +26,7 @@ export const Route = createFileRoute("/portal/projeto")({
 });
 
 function PortalProjetoPage() {
-  const { selectedObraId } = usePortalContext();
+  const { obraId: selectedObraId } = usePortalContext();
   const [visualizacao, setVisualizacao] = useState<"3d" | "dossie">("3d");
 
   // 1. Buscar Dados da Obra Selecionada

@@ -1,13 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Calendar, ClipboardList, Clock, Loader2, MapPin, Users } from "lucide-react";
-import { format, differenceInDays, parseISO } from "date-fns";
+import { Activity, AlertTriangle, Calendar, ClipboardList, Clock, DollarSign, Loader2, MapPin, Users } from "lucide-react";
+import { addDays, differenceInDays, format, isBefore, parseISO, startOfDay } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 import { supabase } from "@/integrations/supabase/client.custom";
 import { usePortalContext } from "@/hooks/use-portal-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { CronogramaProprietario } from "@/components/cronograma-proprietario";
 import { STATUS_OBRA_LABEL, STATUS_OBRA_BADGE } from "@/lib/obras.schema";
 
@@ -57,6 +58,34 @@ function PortalIndex() {
         efetivo: Array<{ funcao: string; quantidade: number }> | null;
         created_at: string;
       }>;
+    },
+    enabled: !!obraId,
+  });
+
+  // Parcelas: vencidas ou vencendo nos próximos 7 dias
+  const { data: alertaFinanceiro } = useQuery({
+    queryKey: ["portal-alerta-financeiro", obraId],
+    queryFn: async () => {
+      const { data } = await (supabase as any)
+        .from("contas_receber")
+        .select("id, descricao, valor_total, data_vencimento, status")
+        .eq("obra_id", obraId)
+        .in("status", ["aberta", "atrasada"])
+        .order("data_vencimento", { ascending: true });
+
+      const hoje = startOfDay(new Date());
+      const limite = addDays(hoje, 7);
+      const list = (data ?? []) as Array<{ id: string; descricao: string; valor_total: number; data_vencimento: string; status: string }>;
+
+      const vencidas = list.filter((p) => isBefore(startOfDay(parseISO(p.data_vencimento)), hoje));
+      const vencendo = list.filter((p) => {
+        const d = startOfDay(parseISO(p.data_vencimento));
+        return !isBefore(d, hoje) && !isBefore(limite, d);
+      });
+
+      const totalVencido = vencidas.reduce((s, p) => s + p.valor_total, 0);
+      const totalVencendo = vencendo.reduce((s, p) => s + p.valor_total, 0);
+      return { vencidas, vencendo, totalVencido, totalVencendo };
     },
     enabled: !!obraId,
   });
@@ -122,6 +151,44 @@ function PortalIndex() {
           )}
         </div>
       </div>
+
+      {/* Alertas financeiros */}
+      {alertaFinanceiro && alertaFinanceiro.vencidas.length > 0 && (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex items-start gap-3">
+          <AlertTriangle className="size-5 text-red-600 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-red-800">
+              {alertaFinanceiro.vencidas.length === 1
+                ? "Você tem 1 parcela vencida"
+                : `Você tem ${alertaFinanceiro.vencidas.length} parcelas vencidas`}
+            </p>
+            <p className="text-xs text-red-700 mt-0.5">
+              Total em aberto: <span className="font-bold">{(alertaFinanceiro.totalVencido / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>
+            </p>
+          </div>
+          <Button asChild size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-100 shrink-0">
+            <Link to="/portal/financeiro">Ver parcelas</Link>
+          </Button>
+        </div>
+      )}
+      {alertaFinanceiro && alertaFinanceiro.vencidas.length === 0 && alertaFinanceiro.vencendo.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+          <DollarSign className="size-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-amber-800">
+              {alertaFinanceiro.vencendo.length === 1
+                ? "1 parcela vence nos próximos 7 dias"
+                : `${alertaFinanceiro.vencendo.length} parcelas vencem nos próximos 7 dias`}
+            </p>
+            <p className="text-xs text-amber-700 mt-0.5">
+              Valor: <span className="font-bold">{(alertaFinanceiro.totalVencendo / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>
+            </p>
+          </div>
+          <Button asChild size="sm" variant="outline" className="border-amber-300 text-amber-700 hover:bg-amber-100 shrink-0">
+            <Link to="/portal/financeiro">Ver parcelas</Link>
+          </Button>
+        </div>
+      )}
 
       <div className="grid md:grid-cols-3 gap-6">
         {/* Progress Circular Wheel */}
